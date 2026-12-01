@@ -1,7 +1,7 @@
 # ET - English Translator
 
 > A lightweight English reading assistant for your browser.
-> **Select · Translate · Listen · Learn**
+> **Select · Translate · Listen**
 
 ET is a minimal Chrome extension (Manifest V3): select English text on any webpage, click the ET icon, and get an instant in-page translation card — with British 🇬🇧 / American 🇺🇸 pronunciation playback and single-word dictionary lookups.
 
@@ -11,7 +11,6 @@ ET is a minimal Chrome extension (Manifest V3): select English text on any webpa
 - **Multi-language output** — translate into Chinese, Japanese, Korean, French, German, or Spanish.
 - **Dictionary mode** — for a single English word, show IPA and definitions when the dictionary service has an entry.
 - **British / American pronunciation** — read the original text using an available `en-GB` or `en-US` system/browser speech voice.
-- **Local word list** — save selected words locally in Chrome storage. Nothing is sent to any custom server.
 - **Repeat lookups are free** — the last 400 translations are cached for 30 days, so re-selecting the same text doesn't hit the network again. If a request fails, the card says why (rate limited, timed out, unexpected response) and offers a retry.
 
 ## Install (from source)
@@ -28,7 +27,7 @@ ET is a minimal Chrome extension (Manifest V3): select English text on any webpa
 - Selected text is sent to two third-party services for processing:
   - **Google Translate** (public web endpoint) — for translation.
   - **Free Dictionary API** (dictionaryapi.dev) — for IPA and definitions.
-- Saved words stay in your browser's local storage (`chrome.storage.local`) and never leave your machine.
+- Legacy `savedWords` data already present in local storage is left untouched; the current UI no longer adds new saved items.
 - Permissions are kept minimal: `storage`, plus host access limited to the two service endpoints above.
 
 ## Important notes (MVP)
@@ -56,12 +55,13 @@ Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for setup and g
 Single content script (`content.js`) injected at `document_idle`:
 
 - Renders all UI inside a Shadow DOM host (`#et-extension-host`) so page styles can't leak in.
+- `request-manager.js` — owns selection context and request identity; stale translation/dictionary responses are rejected.
 - `translate()` — Google public translate endpoint, with an 8-second timeout, a local result cache, and per-failure messages (rate limited / timed out / unexpected response) plus a retry button.
 - `lookupWord()` — Free Dictionary API.
 - Pronunciation — Web Speech Synthesis API.
 - Storage — `chrome.storage.local`.
 
-No build step, no dependencies, no framework.
+No build step or framework. Core request-context tests use Node.js built-in `node:test` (`npm test`); no third-party test dependency is required.
 
 ## License
 
