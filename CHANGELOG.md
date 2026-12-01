@@ -45,3 +45,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - No automated tests yet.
 
 [0.1.0]: https://github.com/ZXQ1227/ET-Chrome-Extension/releases/tag/v0.1.0
+
+## [Unreleased] - Phase 1
+
+### Changed
+- Removed the Save control and stopped creating new `savedWords` entries. Existing local `savedWords` data is intentionally preserved.
+- Made English the explicit translation source language and removed the misleading language-swap control.
+- Added a selection-scoped request manager so stale translation and dictionary responses cannot overwrite the current selection.
+- Invalidated in-flight work when the selection context changes or the popup is dismissed.
+
+### Added
+- Node.js built-in tests for request identity, supersession, target-language changes, and context invalidation.
