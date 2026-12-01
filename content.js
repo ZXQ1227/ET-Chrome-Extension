@@ -66,13 +66,11 @@
     <div class="et-top">
       <div class="et-logo">ET</div>
       <span class="et-lang">EN</span>
-      <button class="et-swap" title="Swap languages" aria-label="Swap languages">⇄</button>
       <select class="et-select" aria-label="Translation language">
         <option value="zh-CN">Chinese</option><option value="ja">Japanese</option>
         <option value="ko">Korean</option><option value="fr">French</option>
         <option value="de">German</option><option value="es">Spanish</option>
       </select>
-      <button class="et-tool" data-action="save" title="Save word" aria-label="Save">☆</button>
       <button class="et-tool" data-action="pin" title="Keep popup open" aria-label="Pin">📌</button>
       <button class="et-tool" data-action="close" title="Close" aria-label="Close">×</button>
     </div>
@@ -97,6 +95,8 @@
   let pinned = false;
   let targetLang = 'zh-CN';
   let lastSelection = '';
+  const requestManager = window.ETRequestManager.createRequestManager();
+  let currentContext = null;
 
   // Translation requests are best-effort against a public endpoint: bound them
   // in time, keep them out of the query-string length limit, and remember what
@@ -182,9 +182,9 @@
     if (pinned) return;
     const sel = window.getSelection();
     const txt = sel ? sel.toString().trim() : '';
-    if (!txt || txt.length > 2500) { icon.style.display='none'; return; }
-    selectedText = txt;
-    lastSelection = txt;
+    if (!txt || txt.length > 2500) { requestManager.invalidate(); currentContext = null; selectedText = ''; icon.style.display='none'; card.style.display='none'; return; }
+    selectedText = txt; lastSelection = txt;
+    currentContext = requestManager.createSelection(txt, 'en', targetLang);
     const range = sel.getRangeAt(0);
     selectionRect = range.getBoundingClientRect();
     // getClientRects() gives one rect per visual line; the last one is where
@@ -237,71 +237,65 @@
     $('.et-phonetic').textContent = '';
     $('.et-defs').innerHTML = '';
     $('.et-status').textContent = 'Read original text';
-    await translate(selectedText, targetLang);
-    if (/^[a-zA-Z][a-zA-Z\s'-]{0,60}$/.test(selectedText)) await lookupWord(selectedText);
+    const context = currentContext;
+    if (!context) return;
+    const translationTask = translate(context);
+    if (/^[a-zA-Z][a-zA-Z\s'-]{0,60}$/.test(context.selectedText)) lookupWord(context);
+    await translationTask;
   });
 
-  async function translate(text, lang) {
+  async function translate(context) {
+    const request = requestManager.begin('translation', context);
+    if (!request) return;
+    const { selectedText: text, targetLang: lang, sourceLang } = context;
     const result = $('.et-result');
     const note = $('.et-note');
     const query = text.slice(0, MAX_QUERY_CHARS);
-    note.textContent = text.length > MAX_QUERY_CHARS
-      ? `Showing the first ${MAX_QUERY_CHARS} characters.`
-      : '';
-
-    const key = `${lang}:${hash(query)}`;
-    const cached = await cacheGet(key);
-    if (cached) {
-      if (lang !== targetLang) return;
-      result.textContent = cached;
-      $('.et-status').textContent = 'Cached result';
-      return;
-    }
-
-    // Any newer request wins: drop the in-flight one so a late response can
-    // never overwrite the language the user just switched to.
-    const seq = ++translateSeq;
-    if (activeRequest) activeRequest.abort();
-    const controller = new AbortController();
-    activeRequest = controller;
-    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
-
+    note.textContent = text.length > MAX_QUERY_CHARS ? `Showing the first ${MAX_QUERY_CHARS} characters.` : '';
+    const key = `${sourceLang}:${lang}:${hash(query)}`;
+    const timer = setTimeout(() => request.controller.abort(), REQUEST_TIMEOUT);
     result.innerHTML = '<span class="et-loading">Translating…</span>';
     try {
-      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(lang)}&dt=t&q=${encodeURIComponent(query)}`;
-      const res = await fetch(url, { signal: controller.signal, credentials: 'omit' });
+      const cached = await cacheGet(key);
+      if (!requestManager.isCurrent(request)) return;
+      if (cached) {
+        result.textContent = cached;
+        $('.et-status').textContent = 'Cached result';
+        return;
+      }
+      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(lang)}&dt=t&q=${encodeURIComponent(query)}`;
+      const res = await fetch(url, { signal: request.controller.signal, credentials: 'omit' });
       if (!res.ok) throw requestError(res.status === 429 ? 'rate' : 'network', `HTTP ${res.status}`);
       let data;
-      try {
-        data = await res.json();
-      } catch (_) {
-        // Some failure modes answer with a consent/challenge page, not JSON.
-        throw requestError('shape', 'response was not JSON');
-      }
+      try { data = await res.json(); } catch (_) { throw requestError('shape', 'response was not JSON'); }
       if (!Array.isArray(data) || !Array.isArray(data[0])) throw requestError('shape', 'unexpected response shape');
       const translated = data[0].map(seg => (Array.isArray(seg) ? seg[0] : '')).filter(Boolean).join('');
       if (!translated) throw requestError('empty', 'no translation returned');
-      if (seq !== translateSeq) return;
+      if (!requestManager.isCurrent(request)) return;
       result.textContent = translated;
       $('.et-status').textContent = 'Read original text';
       await cacheSet(key, translated);
     } catch (e) {
-      if (seq !== translateSeq) return;
+      if (!requestManager.isCurrent(request)) return;
       const code = e && e.name === 'AbortError' ? 'timeout' : (e && e.code) || 'network';
-      result.innerHTML = `<span class="et-error">${escapeHtml(messageFor({ code }))}</span>` +
-        '<button class="et-retry" type="button">Retry</button>';
+      result.innerHTML = `<span class="et-error">${escapeHtml(messageFor({ code }))}</span><button class="et-retry" type="button">Retry</button>`;
     } finally {
       clearTimeout(timer);
-      if (activeRequest === controller) activeRequest = null;
+      requestManager.finish(request);
     }
   }
 
-  async function lookupWord(word) {
+  async function lookupWord(context) {
+    const request = requestManager.begin('dictionary', context);
+    if (!request) return;
+    const word = context.selectedText;
     try {
-      const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`);
+      const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`, { signal: request.controller.signal });
       if (!res.ok) return;
       const data = await res.json();
+      if (!requestManager.isCurrent(request)) return;
       const entry = data[0];
+      if (!entry) return;
       const phonetic = entry.phonetics?.find(p => p.text)?.text || '';
       if (phonetic) $('.et-phonetic').textContent = phonetic;
       const defs = [];
@@ -310,37 +304,37 @@
         if (definition) defs.push({pos:meaning.partOfSpeech || 'Meaning', definition});
       }
       $('.et-defs').innerHTML = defs.map(d => `<div class="et-defrow"><span class="et-pos">${escapeHtml(d.pos)}</span><span>${escapeHtml(d.definition)}</span></div>`).join('');
-    } catch (_) {}
+    } catch (_) {
+      // Dictionary is optional; a failed lookup must not affect translation.
+    } finally {
+      requestManager.finish(request);
+    }
   }
+
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   }
 
   $('.et-select').addEventListener('change', async e => {
     targetLang = e.target.value;
-    if (selectedText) {
-      $('.et-result').textContent = 'Translating…';
-      await translate(selectedText, targetLang);
-    }
-  });
-  $('.et-swap').addEventListener('click', () => {
-    targetLang = targetLang === 'zh-CN' ? 'ja' : 'zh-CN';
-    $('.et-select').value = targetLang;
-    if (selectedText) translate(selectedText, targetLang);
+    if (!selectedText) return;
+    currentContext = requestManager.updateTargetLang(targetLang);
+    if (!currentContext) return;
+    $('.et-result').textContent = 'Translating…';
+    $('.et-phonetic').textContent = '';
+    $('.et-defs').innerHTML = '';
+    const context = currentContext;
+    const translationTask = translate(context);
+    if (/^[a-zA-Z][a-zA-Z\\s'-]{0,60}$/.test(context.selectedText)) lookupWord(context);
+    await translationTask;
   });
   card.querySelector('[data-action="close"]').addEventListener('click', () => {
-    pinned = false; card.style.display='none';
+    pinned = false; requestManager.invalidate(); currentContext = null; selectedText = '';
+    card.style.display='none'; icon.style.display='none';
   });
   card.querySelector('[data-action="pin"]').addEventListener('click', e => {
     pinned = !pinned; e.currentTarget.style.opacity = pinned ? '1' : '.65';
     e.currentTarget.title = pinned ? 'Unpin popup' : 'Keep popup open';
-  });
-  card.querySelector('[data-action="save"]').addEventListener('click', async e => {
-    const {savedWords=[]} = await chrome.storage.local.get('savedWords');
-    if (!savedWords.includes(selectedText)) savedWords.push(selectedText);
-    await chrome.storage.local.set({savedWords});
-    e.currentTarget.textContent = '★';
-    $('.et-status').textContent = 'Saved to your word list';
   });
   card.querySelectorAll('[data-voice]').forEach(btn => btn.addEventListener('click', () => {
     const locale = btn.dataset.voice;
@@ -361,16 +355,21 @@
   card.addEventListener('click', e => {
     const button = e.target && e.target.closest ? e.target.closest('.et-retry') : null;
     if (!button) return;
-    const text = selectedText || lastSelection;
-    if (!text) return;
+    const context = currentContext;
+    if (!context) return;
     button.disabled = true;
-    translate(text, targetLang);
+    translate(context);
   });
 
   document.addEventListener('click', e => {
     if (e.composedPath().includes(host)) return;
-    if (!pinned) { card.style.display='none'; icon.style.display='none'; }
+    if (!pinned) { requestManager.invalidate(); currentContext = null; selectedText = ''; card.style.display='none'; icon.style.display='none'; }
   });
-  window.addEventListener('scroll', () => { if (!pinned) { icon.style.display='none'; card.style.display='none'; } }, true);
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || card.style.display !== 'block') return;
+    pinned = false; requestManager.invalidate(); currentContext = null; selectedText = '';
+    card.style.display='none'; icon.style.display='none';
+  });
+  window.addEventListener('scroll', () => { if (!pinned) { requestManager.invalidate(); currentContext = null; icon.style.display='none'; card.style.display='none'; } }, true);
   window.addEventListener('resize', () => { if (!pinned) hideAll(); });
 })();
