@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] - Phase 2
 
+### Added
+- Added Chrome's built-in Translator API (Chrome 138+) as a fallback channel. Google stays the default because its output is clearly better; when the network is rate limited or stalls, the on-device model answers instead, and a 429 starts a one-minute cooldown that keeps requests off the throttled endpoint.
+
 ## [0.1.4] - 2026-12-01
 
 ### Changed

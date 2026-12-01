@@ -4,6 +4,6 @@
   "version": "0.1.4",
   "description": "Lightweight English reading assistant Chrome extension",
   "scripts": {
-    "test": "node --check content.js && node --check request-manager.js && node --check background.js && node --test tests/*.test.js"
+    "test": "node --check content.js && node --check request-manager.js && node --check on-device.js && node --check background.js && node --test tests/*.test.js"
   }
 }

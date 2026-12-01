@@ -96,12 +96,13 @@
   let popupState = 'closed';
   let targetLang = 'zh-CN';
   const requestManager = window.ETRequestManager.createRequestManager();
+  const onDevice = window.ETOnDevice ? window.ETOnDevice.createOnDevice() : null;
   let currentContext = null;
 
-  // Network work happens in the service worker (background.js); this script only
-  // bounds how long it waits for the reply. The worker allows one 4s attempt plus
-  // a 400ms retry (8.4s worst case); the budgets below leave room for worker cold
-  // starts and message round-trips.
+  // Google remains the default path because its quality is clearly better. The
+  // on-device model (capped at 1.5s inside on-device.js) only answers for rate
+  // limiting or stalls. The worker allows one 4s attempt plus a 400ms retry
+  // (8.4s worst case); the budgets below leave room for cold starts.
   const CACHE_PREFIX = 'et.tc.';
   const LEGACY_CACHE_INDEX = 'et.tc.index';
   const CACHE_LIMIT = 400;
@@ -109,6 +110,10 @@
   const CACHE_PRUNE_EVERY = 25;
   const MESSAGE_TIMEOUT = 12000;
   const DICTIONARY_TIMEOUT = 6000;
+  // After one 429 the public endpoint is throttled for a while. Skipping it for
+  // a minute keeps the on-device model in charge instead of re-failing each time.
+  const REMOTE_COOLDOWN = 60000;
+  let remoteCooldownUntil = 0;
   const MAX_QUERY_CHARS = 1800;
   const MAX_SELECTION_CHARS = 10000;
   const SOURCE_PREVIEW_CHARS = 300;
@@ -341,6 +346,25 @@
         }
         return;
       }
+      // Google's quality is clearly better, so the network stays the default.
+      // The on-device model only takes over when the network is rate limited or
+      // stalls, and during the cooldown a 429 starts, so a throttled IP stops
+      // costing every request a failed round-trip first.
+      const translateLocally = async () => {
+        const value = onDevice ? await onDevice.translate(query, lang) : null;
+        if (!requestManager.isCurrent(request)) return 'stale';
+        if (!value) return 'miss';
+        void cacheSet(key, value);
+        if (requestManager.isVisible(request)) {
+          result.textContent = value;
+          $('.et-status').textContent = 'On-device result';
+        }
+        return 'hit';
+      };
+
+      if (Date.now() < remoteCooldownUntil) {
+        if (await translateLocally() !== 'miss') return;
+      }
       // Start the clock only now: a slow storage round-trip must not consume the
       // network budget and abort the request right after it is sent.
       const timer = setTimeout(() => request.controller.abort(), MESSAGE_TIMEOUT);
@@ -355,8 +379,13 @@
       }
       if (!requestManager.isCurrent(request)) return;
       if (!response || !response.ok) {
+        const code = (response && response.code) || 'network';
+        if (code === 'rate' || code === 'timeout') {
+          if (code === 'rate') remoteCooldownUntil = Date.now() + REMOTE_COOLDOWN;
+          if (await translateLocally() !== 'miss') return;
+        }
         if (!requestManager.isVisible(request)) return;
-        throw requestError((response && response.code) || 'network', 'translation failed');
+        throw requestError(code, 'translation failed');
       }
       // Cache regardless of visibility: a dismissed card still produced a
       // usable result, and the next selection of the same text should be free.

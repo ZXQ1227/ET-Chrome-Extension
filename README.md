@@ -52,12 +52,13 @@ Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for setup and g
 
 ## Architecture
 
-Content script (`content.js`) injected at `document_idle`, plus a service worker (`background.js`) that owns all network access:
+Content scripts (`request-manager.js`, `on-device.js`, `content.js`) injected at `document_idle`, plus a service worker (`background.js`) that owns the network fallback:
 
-- `background.js` — performs translation and dictionary requests from the extension origin, with a 4-second per-attempt timeout and one retry on rate limiting / 5xx.
+- `on-device.js` — fallback translation through Chrome's built-in Translator API (Chrome 138+), in the document context where it is exposed. It answers only when the network is rate limited or stalls, plus a one-minute cooldown after a 429. Bounded to 1.5s per attempt.
+- `background.js` — default translation and dictionary channel: requests from the extension origin, with a 4-second per-attempt timeout and one retry on rate limiting / 5xx.
 - Renders all UI inside a Shadow DOM host (`#et-extension-host`) so page styles can't leak in.
 - `request-manager.js` — owns selection context and request identity; stale translation/dictionary responses are rejected.
-- `translate()` — asks the service worker for a translation, checks the local cache first, and maps failures (rate limited / timed out / unexpected response) to messages with a retry button.
+- `translate()` — checks the local cache, asks the service worker, and falls back to the on-device model on rate limiting / timeout before mapping failures to messages with a retry button.
 - `lookupWord()` — asks the service worker for a Free Dictionary API entry, bounded by its own timeout.
 - Pronunciation — Web Speech Synthesis API.
 - Storage — `chrome.storage.local`.

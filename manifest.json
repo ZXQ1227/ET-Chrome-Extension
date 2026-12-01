@@ -20,6 +20,7 @@
       ],
       "js": [
         "request-manager.js",
+        "on-device.js",
         "content.js"
       ],
       "run_at": "document_idle"
