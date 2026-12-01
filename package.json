@@ -1,9 +1,9 @@
 {
   "name": "et-chrome-extension",
   "private": true,
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Lightweight English reading assistant Chrome extension",
   "scripts": {
-    "test": "node --check content.js && node --check request-manager.js && node --test"
+    "test": "node --check content.js && node --check request-manager.js && node --check background.js && node --test tests/*.test.js"
   }
 }

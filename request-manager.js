@@ -8,6 +8,9 @@
     let contextSequence = 0;
     let requestSequence = 0;
     let currentContext = null;
+    // A dismissed card keeps its context here so its in-flight reply can still
+    // be cached. It is no longer current for any new UI work.
+    let detachedContext = null;
     const active = new Map();
 
     function abortAll() {
@@ -17,6 +20,7 @@
 
     function createSelection(selectedText, sourceLang, targetLang) {
       abortAll();
+      detachedContext = null;
       currentContext = Object.freeze({
         selectionId: ++selectionSequence,
         contextId: ++contextSequence,
@@ -30,6 +34,7 @@
     function updateTargetLang(targetLang) {
       if (!currentContext) return null;
       abortAll();
+      detachedContext = null;
       currentContext = Object.freeze({
         ...currentContext,
         contextId: ++contextSequence,
@@ -53,7 +58,17 @@
       return request;
     }
 
+    // The request is still live and worth caching. This stays true after the
+    // card is dismissed, but turns false once a new selection supersedes it.
     function isCurrent(request) {
+      return !!request &&
+        active.get(request.channel) === request &&
+        (currentContext === request.context || detachedContext === request.context);
+    }
+
+    // The card that owns the request is still on screen. Only UI writes should
+    // be gated on this; network results can be cached regardless.
+    function isVisible(request) {
       return !!request &&
         currentContext === request.context &&
         active.get(request.channel) === request;
@@ -67,6 +82,14 @@
 
     function invalidate() {
       abortAll();
+      detachedContext = null;
+      currentContext = null;
+    }
+
+    // Dismiss the UI without cancelling network work.
+    function detach() {
+      if (!currentContext) return;
+      detachedContext = currentContext;
       currentContext = null;
     }
 
@@ -76,8 +99,10 @@
       getCurrent: () => currentContext,
       begin,
       isCurrent,
+      isVisible,
       finish,
-      invalidate
+      invalidate,
+      detach
     };
   }
 

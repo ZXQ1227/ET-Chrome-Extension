@@ -45,23 +45,24 @@ ET is a minimal Chrome extension (Manifest V3): select English text on any webpa
 - [ ] More reliable British/American pronunciation and a side-by-side accent comparison view
 - [ ] Pluggable translation backends (official APIs, self-hosted)
 - [ ] Firefox / Edge support
-- [ ] Basic automated tests and CI
+- [x] Basic automated tests and CI
 - [ ] Privacy disclosures and Chrome Web Store submission
 
 Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for setup and guidelines. If you find a site where ET misbehaves, please [open an issue](../../issues) with the URL and steps to reproduce.
 
 ## Architecture
 
-Single content script (`content.js`) injected at `document_idle`:
+Content script (`content.js`) injected at `document_idle`, plus a service worker (`background.js`) that owns all network access:
 
+- `background.js` — performs translation and dictionary requests from the extension origin, with a 4-second per-attempt timeout and one retry on rate limiting / 5xx.
 - Renders all UI inside a Shadow DOM host (`#et-extension-host`) so page styles can't leak in.
 - `request-manager.js` — owns selection context and request identity; stale translation/dictionary responses are rejected.
-- `translate()` — Google public translate endpoint, with an 8-second timeout, a local result cache, and per-failure messages (rate limited / timed out / unexpected response) plus a retry button.
-- `lookupWord()` — Free Dictionary API.
+- `translate()` — asks the service worker for a translation, checks the local cache first, and maps failures (rate limited / timed out / unexpected response) to messages with a retry button.
+- `lookupWord()` — asks the service worker for a Free Dictionary API entry, bounded by its own timeout.
 - Pronunciation — Web Speech Synthesis API.
 - Storage — `chrome.storage.local`.
 
-No build step or framework. Core request-context tests use Node.js built-in `node:test` (`npm test`); no third-party test dependency is required.
+No build step or framework. Node.js built-in `node:test` covers request-context behavior and service-worker message handling (`npm test`); no third-party test dependency is required.
 
 ## License
 

@@ -19,7 +19,8 @@
       background:linear-gradient(135deg,#5847f5,#05a9d8);box-shadow:0 5px 18px #1d2b4a55;z-index:3}
     .et-card{position:fixed;display:none;pointer-events:auto;width: min(430px,calc(100vw - 24px));background:#f8f9fc;
       color:#172033;border:1px solid #dce2ed;border-radius:16px;box-shadow:0 18px 60px #10182845;
-      font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;overflow:hidden;z-index:4}
+      font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+      max-height:min(72vh,620px);overflow:auto;z-index:4}
     .et-top{height:58px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid #dce2ed}
     .et-logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#5847f5,#05a9d8);color:white;
       display:grid;place-items:center;font-weight:800;font-size:14px}
@@ -97,16 +98,21 @@
   const requestManager = window.ETRequestManager.createRequestManager();
   let currentContext = null;
 
-  // Translation requests are best-effort against a public endpoint: bound them
-  // in time, keep them out of the query-string length limit, and remember what
-  // we already fetched. Without the timeout a stalled request leaves the card
-  // on "Translating…" forever.
+  // Network work happens in the service worker (background.js); this script only
+  // bounds how long it waits for the reply. The worker allows one 4s attempt plus
+  // a 400ms retry (8.4s worst case); the budgets below leave room for worker cold
+  // starts and message round-trips.
   const CACHE_PREFIX = 'et.tc.';
-  const CACHE_INDEX = 'et.tc.index';
+  const LEGACY_CACHE_INDEX = 'et.tc.index';
   const CACHE_LIMIT = 400;
   const CACHE_TTL = 30 * 24 * 60 * 60 * 1000;
-  const REQUEST_TIMEOUT = 8000;
+  const CACHE_PRUNE_EVERY = 25;
+  const MESSAGE_TIMEOUT = 12000;
+  const DICTIONARY_TIMEOUT = 6000;
   const MAX_QUERY_CHARS = 1800;
+  const MAX_SELECTION_CHARS = 10000;
+  const SOURCE_PREVIEW_CHARS = 300;
+  let cacheWrites = 0;
 
 
   function hash(text) {
@@ -133,16 +139,32 @@
     }
   }
 
+  // One key per translation. The old code rewrote a 400-entry index on every
+  // save, so each write got slower as the cache filled. Pruning now runs
+  // occasionally and never on the request path.
   async function cacheSet(key, text) {
     try {
-      const k = CACHE_PREFIX + key;
-      const got = await chrome.storage.local.get(CACHE_INDEX);
-      let index = Array.isArray(got && got[CACHE_INDEX]) ? got[CACHE_INDEX] : [];
-      index = index.filter(row => row && row[0] !== k);
-      index.push([k, Date.now()]);
-      const evicted = index.length > CACHE_LIMIT ? index.splice(0, index.length - CACHE_LIMIT) : [];
-      await chrome.storage.local.set({ [k]: { text, at: Date.now() }, [CACHE_INDEX]: index });
-      if (evicted.length) await chrome.storage.local.remove(evicted.map(row => row[0]));
+      await chrome.storage.local.set({ [CACHE_PREFIX + key]: { text, at: Date.now() } });
+      // Prune on the first save of a page session as well as periodically, so a
+      // session that only translates a few times still keeps the cache bounded.
+      if (cacheWrites++ === 0 || cacheWrites % CACHE_PRUNE_EVERY === 0) void pruneCache();
+    } catch (_) {}
+  }
+
+  async function pruneCache() {
+    try {
+      const all = await chrome.storage.local.get(null);
+      const stale = [];
+      const live = [];
+      for (const [k, row] of Object.entries(all || {})) {
+        if (k === LEGACY_CACHE_INDEX) { stale.push(k); continue; }
+        if (!k.startsWith(CACHE_PREFIX)) continue;
+        if (!row || typeof row.at !== 'number' || Date.now() - row.at > CACHE_TTL) { stale.push(k); continue; }
+        live.push([k, row.at]);
+      }
+      live.sort((a, b) => a[1] - b[1]);
+      for (const row of live.splice(0, Math.max(0, live.length - CACHE_LIMIT))) stale.push(row[0]);
+      if (stale.length) await chrome.storage.local.remove(stale);
     } catch (_) {}
   }
 
@@ -164,11 +186,34 @@
     }
   }
 
+  // chrome.runtime.sendMessage cannot be aborted, so bound how long we wait for
+  // the reply. A timeout here means the worker never answered; it maps to the
+  // same "timed out" message so the reader still gets something actionable.
+  function raceAbort(promise, signal) {
+    return new Promise((resolve, reject) => {
+      const onAbort = () => {
+        const error = new Error('aborted');
+        error.name = 'AbortError';
+        reject(error);
+      };
+      if (signal.aborted) { onAbort(); return; }
+      signal.addEventListener('abort', onAbort, { once: true });
+      promise.then(
+        value => { signal.removeEventListener('abort', onAbort); resolve(value); },
+        error => { signal.removeEventListener('abort', onAbort); reject(error); }
+      );
+    });
+  }
+
   function closePopup(force = false) {
     if (pinned && !force) return;
     pinned = false;
     popupState = 'closed';
-    requestManager.invalidate();
+    // Dismissing the card must not cancel the translation in flight. Detach the
+    // context so a late reply is not painted into a hidden card, but leave the
+    // request itself running so its result can still be cached. Only a new
+    // selection or a language change aborts in-flight work.
+    requestManager.detach();
     currentContext = null;
     selectedText = '';
     icon.style.display = 'none';
@@ -187,7 +232,21 @@
     if (pinned) return;
     const sel = window.getSelection();
     const txt = sel ? sel.toString().trim() : '';
-    if (!txt || txt.length > 2500) { closePopup(false); return; }
+    // An empty selection is usually a bare click or a key that collapsed the
+    // selection. Dismissal is the click handler's job; doing it here would also
+    // hide the card when clicking a button collapsed the selection.
+    if (!txt) {
+      if (popupState === 'closed') closePopup(false);
+      return;
+    }
+    // Same text while the card is showing: keep the result and the request that
+    // is producing it. Ctrl/Shift/arrow keyups used to rebuild the selection
+    // and cancel a translation that was already on its way.
+    if (txt === selectedText && popupState !== 'closed') return;
+    // Selections longer than MAX_SELECTION_CHARS would spend seconds in
+    // getClientRects() and produce a card nobody can read. Everything up to
+    // that limit is accepted and truncated for the request with a visible note.
+    if (txt.length > MAX_SELECTION_CHARS) { closePopup(false); return; }
     selectedText = txt;
     currentContext = requestManager.createSelection(txt, 'en', targetLang);
     const range = sel.getRangeAt(0);
@@ -223,23 +282,34 @@
   document.addEventListener('keyup', e => {
     if (['Shift','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Control','Meta'].includes(e.key)) setTimeout(onSelection, 20);
   });
-  document.addEventListener('mousedown', e => {
-    if (!e.composedPath().includes(host) && card.style.display === 'block' && !pinned) {
-      // Allow a new selection to replace the current result.
-    }
-  });
+
+  // The Free Dictionary API only has entries for single words; a phrase would
+  // just 404. (The previous copy of this pattern used /\\s/, which silently
+  // dropped the whitespace class, so the two call sites disagreed.)
+  function isDictionaryCandidate(text) {
+    return /^[a-zA-Z][a-zA-Z'-]{0,60}$/.test(text);
+  }
 
   icon.addEventListener('click', async () => {
     if (!selectedText) return;
     icon.style.display='none';
     const anchor = selectionRect || {left:innerWidth/2, bottom:innerHeight/2, top:innerHeight/2};
-    const cardX = Math.max(10, Math.min(anchor.left, innerWidth - 440));
-    let cardY = anchor.bottom + 12;
-    if (cardY + 340 > innerHeight) cardY = Math.max(10, anchor.top - 352);
-    place(card, cardX, cardY, Math.min(430, innerWidth-20), 320);
+    const width = Math.min(430, innerWidth - 20);
+    const cardX = Math.max(10, Math.min(anchor.left, innerWidth - width - 10));
+    // Size the card to the space actually available on the chosen side. A long
+    // translation then scrolls inside the card instead of running off screen,
+    // which the old fixed 320px assumption could not prevent.
+    const spaceBelow = innerHeight - anchor.bottom - 24;
+    const spaceAbove = anchor.top - 24;
+    const openBelow = spaceBelow >= 280 || spaceBelow >= spaceAbove;
+    const maxHeight = Math.max(180, Math.min(620, openBelow ? spaceBelow : spaceAbove));
+    card.style.maxHeight = `${maxHeight}px`;
+    place(card, cardX, openBelow ? anchor.bottom + 12 : anchor.top - 12 - maxHeight, width, maxHeight);
     popupState = 'open';
     card.style.display='block';
-    $('.et-source').textContent = selectedText;
+    $('.et-source').textContent = selectedText.length > SOURCE_PREVIEW_CHARS
+      ? `${selectedText.slice(0, SOURCE_PREVIEW_CHARS)}…`
+      : selectedText;
     $('.et-result').innerHTML = '<span class="et-loading">Translating…</span>';
     $('.et-phonetic').textContent = '';
     $('.et-defs').innerHTML = '';
@@ -247,7 +317,7 @@
     const context = currentContext;
     if (!context) return;
     const translationTask = translate(context);
-    if (/^[a-zA-Z][a-zA-Z\s'-]{0,60}$/.test(context.selectedText)) lookupWord(context);
+    if (isDictionaryCandidate(context.selectedText)) lookupWord(context);
     await translationTask;
   });
 
@@ -260,34 +330,45 @@
     const query = text.slice(0, MAX_QUERY_CHARS);
     note.textContent = text.length > MAX_QUERY_CHARS ? `Showing the first ${MAX_QUERY_CHARS} characters.` : '';
     const key = `${sourceLang}:${lang}:${hash(query)}`;
-    const timer = setTimeout(() => request.controller.abort(), REQUEST_TIMEOUT);
     result.innerHTML = '<span class="et-loading">Translating…</span>';
     try {
       const cached = await cacheGet(key);
       if (!requestManager.isCurrent(request)) return;
       if (cached) {
-        result.textContent = cached;
-        $('.et-status').textContent = 'Cached result';
+        if (requestManager.isVisible(request)) {
+          result.textContent = cached;
+          $('.et-status').textContent = 'Cached result';
+        }
         return;
       }
-      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=${encodeURIComponent(lang)}&dt=t&q=${encodeURIComponent(query)}`;
-      const res = await fetch(url, { signal: request.controller.signal, credentials: 'omit' });
-      if (!res.ok) throw requestError(res.status === 429 ? 'rate' : 'network', `HTTP ${res.status}`);
-      let data;
-      try { data = await res.json(); } catch (_) { throw requestError('shape', 'response was not JSON'); }
-      if (!Array.isArray(data) || !Array.isArray(data[0])) throw requestError('shape', 'unexpected response shape');
-      const translated = data[0].map(seg => (Array.isArray(seg) ? seg[0] : '')).filter(Boolean).join('');
-      if (!translated) throw requestError('empty', 'no translation returned');
+      // Start the clock only now: a slow storage round-trip must not consume the
+      // network budget and abort the request right after it is sent.
+      const timer = setTimeout(() => request.controller.abort(), MESSAGE_TIMEOUT);
+      let response;
+      try {
+        response = await raceAbort(
+          chrome.runtime.sendMessage({ kind: 'translate', text: query, lang }),
+          request.controller.signal
+        );
+      } finally {
+        clearTimeout(timer);
+      }
       if (!requestManager.isCurrent(request)) return;
-      result.textContent = translated;
+      if (!response || !response.ok) {
+        if (!requestManager.isVisible(request)) return;
+        throw requestError((response && response.code) || 'network', 'translation failed');
+      }
+      // Cache regardless of visibility: a dismissed card still produced a
+      // usable result, and the next selection of the same text should be free.
+      void cacheSet(key, response.text);
+      if (!requestManager.isVisible(request)) return;
+      result.textContent = response.text;
       $('.et-status').textContent = 'Read original text';
-      await cacheSet(key, translated);
     } catch (e) {
-      if (!requestManager.isCurrent(request)) return;
+      if (!requestManager.isCurrent(request) || !requestManager.isVisible(request)) return;
       const code = e && e.name === 'AbortError' ? 'timeout' : (e && e.code) || 'network';
       result.innerHTML = `<span class="et-error">${escapeHtml(messageFor({ code }))}</span><button class="et-retry" type="button">Retry</button>`;
     } finally {
-      clearTimeout(timer);
       requestManager.finish(request);
     }
   }
@@ -295,13 +376,16 @@
   async function lookupWord(context) {
     const request = requestManager.begin('dictionary', context);
     if (!request) return;
-    const word = context.selectedText;
+    const word = context.selectedText.trim();
+    const timer = setTimeout(() => request.controller.abort(), DICTIONARY_TIMEOUT);
     try {
-      const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`, { signal: request.controller.signal });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (!requestManager.isCurrent(request)) return;
-      const entry = data[0];
+      const response = await raceAbort(
+        chrome.runtime.sendMessage({ kind: 'dictionary', word }),
+        request.controller.signal
+      );
+      if (!requestManager.isVisible(request)) return;
+      if (!response || !response.ok || !Array.isArray(response.data)) return;
+      const entry = response.data[0];
       if (!entry) return;
       const phonetic = entry.phonetics?.find(p => p.text)?.text || '';
       if (phonetic) $('.et-phonetic').textContent = phonetic;
@@ -314,6 +398,7 @@
     } catch (_) {
       // Dictionary is optional; a failed lookup must not affect translation.
     } finally {
+      clearTimeout(timer);
       requestManager.finish(request);
     }
   }
@@ -332,7 +417,7 @@
     $('.et-defs').innerHTML = '';
     const context = currentContext;
     const translationTask = translate(context);
-    if (/^[a-zA-Z][a-zA-Z\\s'-]{0,60}$/.test(context.selectedText)) lookupWord(context);
+    if (isDictionaryCandidate(context.selectedText)) lookupWord(context);
     await translationTask;
   });
   card.querySelector('[data-action="close"]').addEventListener('click', () => closePopup(true));
@@ -375,6 +460,9 @@
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && popupState !== 'closed') closePopup(true);
   });
-  window.addEventListener('scroll', () => closePopup(false), true);
+  // Only page-level scrolling dismisses the card. Scroll events do not bubble,
+  // but capture:true let every inner scroll container (feeds, chat panes, lazy
+  // loaders) reach this listener and close the popup mid-translation.
+  window.addEventListener('scroll', () => closePopup(false));
   window.addEventListener('resize', () => { if (!pinned) hideAll(); });
 })();

@@ -1,0 +1,151 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const SOURCE = fs.readFileSync(path.join(__dirname, '..', 'background.js'), 'utf8');
+
+function loadHandler(fetchImpl) {
+  let handler = null;
+  const sandbox = {
+    chrome: { runtime: { onMessage: { addListener(fn) { handler = fn; } } } },
+    fetch: fetchImpl,
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    encodeURIComponent,
+    console
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(SOURCE, sandbox, { filename: 'background.js' });
+  assert.equal(typeof handler, 'function', 'worker must register a message handler');
+  return handler;
+}
+
+function response(data, status = 200) {
+  return { status, ok: status >= 200 && status < 300, json: () => Promise.resolve(data) };
+}
+
+function send(handler, message) {
+  return new Promise(resolve => {
+    const keepChannelOpen = handler(message, {}, value => {
+      // The worker runs in a vm realm, so its objects have a different
+      // prototype. Normalize before deep-equality assertions.
+      resolve(value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+    });
+    assert.equal(keepChannelOpen, true, 'handler must keep the message channel open');
+  });
+}
+
+const GOOGLE_SHAPE = [[['你好', 'hello', null, null, 10]]];
+
+test('translate returns the text from a valid Google response', async () => {
+  const handler = loadHandler(() => Promise.resolve(response(GOOGLE_SHAPE)));
+  assert.deepEqual(await send(handler, { kind: 'translate', text: 'hello', lang: 'zh-CN' }), {
+    ok: true, text: '你好'
+  });
+});
+
+test('translate retries once on 429 and returns the successful result', async () => {
+  let calls = 0;
+  const handler = loadHandler(() => {
+    calls++;
+    return Promise.resolve(calls === 1 ? response({}, 429) : response(GOOGLE_SHAPE));
+  });
+  assert.deepEqual(await send(handler, { kind: 'translate', text: 'hello', lang: 'zh-CN' }), {
+    ok: true, text: '你好'
+  });
+  assert.equal(calls, 2);
+});
+
+test('translate reports rate limiting after two 429 responses', async () => {
+  let calls = 0;
+  const handler = loadHandler(() => { calls++; return Promise.resolve(response({}, 429)); });
+  assert.deepEqual(await send(handler, { kind: 'translate', text: 'hello', lang: 'zh-CN' }), {
+    ok: false, code: 'rate'
+  });
+  assert.equal(calls, 2);
+});
+
+test('translate retries once on 5xx', async () => {
+  let calls = 0;
+  const handler = loadHandler(() => {
+    calls++;
+    return Promise.resolve(calls === 1 ? response({}, 500) : response(GOOGLE_SHAPE));
+  });
+  assert.deepEqual(await send(handler, { kind: 'translate', text: 'hello', lang: 'zh-CN' }), {
+    ok: true, text: '你好'
+  });
+  assert.equal(calls, 2);
+});
+
+test('translate rejects an unsupported target language before fetching', async () => {
+  let called = false;
+  const handler = loadHandler(() => { called = true; return Promise.resolve(response(GOOGLE_SHAPE)); });
+  assert.deepEqual(await send(handler, { kind: 'translate', text: 'hello', lang: 'xx' }), {
+    ok: false, code: 'shape'
+  });
+  assert.equal(called, false);
+});
+
+test('translate rejects empty input before fetching', async () => {
+  let called = false;
+  const handler = loadHandler(() => { called = true; return Promise.resolve(response(GOOGLE_SHAPE)); });
+  assert.deepEqual(await send(handler, { kind: 'translate', text: '   ', lang: 'zh-CN' }), {
+    ok: false, code: 'empty'
+  });
+  assert.equal(called, false);
+});
+
+test('translate maps an aborted fetch to a timeout failure', async () => {
+  const handler = loadHandler(() => {
+    const error = new Error('aborted');
+    error.name = 'AbortError';
+    return Promise.reject(error);
+  });
+  assert.deepEqual(await send(handler, { kind: 'translate', text: 'hello', lang: 'zh-CN' }), {
+    ok: false, code: 'timeout'
+  });
+});
+
+test('translate rejects an unexpected response shape', async () => {
+  const handler = loadHandler(() => Promise.resolve(response({ unexpected: true })));
+  assert.deepEqual(await send(handler, { kind: 'translate', text: 'hello', lang: 'zh-CN' }), {
+    ok: false, code: 'shape'
+  });
+});
+
+test('translate reports an empty result when no translation text is returned', async () => {
+  const handler = loadHandler(() => Promise.resolve(response([[]])));
+  assert.deepEqual(await send(handler, { kind: 'translate', text: 'hello', lang: 'zh-CN' }), {
+    ok: false, code: 'empty'
+  });
+});
+
+test('dictionary returns the API payload for a single word', async () => {
+  const entry = [{ word: 'hello', phonetics: [], meanings: [] }];
+  const handler = loadHandler(() => Promise.resolve(response(entry)));
+  assert.deepEqual(await send(handler, { kind: 'dictionary', word: 'hello' }), {
+    ok: true, data: entry
+  });
+});
+
+test('dictionary reports an empty result for a 404', async () => {
+  const handler = loadHandler(() => Promise.resolve(response({}, 404)));
+  assert.deepEqual(await send(handler, { kind: 'dictionary', word: 'zzzz' }), {
+    ok: false, code: 'empty'
+  });
+});
+
+test('dictionary maps a network failure to a network code', async () => {
+  const handler = loadHandler(() => Promise.reject(new Error('offline')));
+  assert.deepEqual(await send(handler, { kind: 'dictionary', word: 'hello' }), {
+    ok: false, code: 'network'
+  });
+});
+
+test('unknown message kinds leave the channel closed without a response', () => {
+  const handler = loadHandler(() => Promise.resolve(response(GOOGLE_SHAPE)));
+  assert.equal(handler({ kind: 'whatever' }, {}, () => {}), undefined);
+});

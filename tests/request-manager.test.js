@@ -68,3 +68,42 @@ test('finishing an old request cannot remove a newer request in the same channel
 
   assert.equal(manager.isCurrent(newRequest), true);
 });
+
+test('detaching keeps the request alive for caching but hides it from the UI', () => {
+  const manager = createRequestManager();
+  const context = manager.createSelection('hello', 'en', 'zh-CN');
+  const request = manager.begin('translation', context);
+
+  manager.detach();
+
+  assert.equal(manager.getCurrent(), null);
+  assert.equal(request.controller.signal.aborted, false);
+  assert.equal(manager.isCurrent(request), true, 'reply may still be cached');
+  assert.equal(manager.isVisible(request), false, 'reply must not paint a hidden card');
+});
+
+test('a new selection after detach supersedes the detached request', () => {
+  const manager = createRequestManager();
+  const context = manager.createSelection('hello', 'en', 'zh-CN');
+  const request = manager.begin('translation', context);
+  manager.detach();
+
+  const second = manager.createSelection('world', 'en', 'zh-CN');
+
+  assert.equal(request.controller.signal.aborted, true);
+  assert.equal(manager.isCurrent(request), false);
+  assert.equal(manager.isVisible(request), false);
+  assert.equal(manager.getCurrent(), second);
+});
+
+test('invalidate aborts detached work as well', () => {
+  const manager = createRequestManager();
+  const context = manager.createSelection('hello', 'en', 'zh-CN');
+  const request = manager.begin('translation', context);
+  manager.detach();
+  manager.invalidate();
+
+  assert.equal(request.controller.signal.aborted, true);
+  assert.equal(manager.isCurrent(request), false);
+  assert.equal(manager.begin('dictionary', context), null);
+});

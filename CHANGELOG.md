@@ -5,6 +5,30 @@ All notable changes to ET will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - Phase 2
+
+## [0.1.4] - 2026-12-01
+
+### Changed
+- Removed the Save control and stopped creating new `savedWords` entries. Existing local `savedWords` data is intentionally preserved.
+- Made English the explicit translation source language and removed the misleading language-swap control.
+- Added a selection-scoped request manager so stale translation and dictionary responses cannot overwrite the current selection.
+- Centralized popup lifecycle transitions for closed/open/pinned states; Escape, outside click, close, and scroll share the close path.
+- Translation and dictionary requests now run in a background service worker instead of the page context, with a 4-second per-attempt timeout and one retry on 429/5xx.
+- Dismissing the popup no longer cancels a translation that is already in flight. Only a new selection or a language change supersedes it.
+- Scrolling now only dismisses the card for page-level scrolls. Inner scroll containers no longer close the popup mid-translation.
+- The request timeout starts after the cache lookup instead of before it.
+- The translation cache writes a single key per entry and prunes itself in the background.
+- Selection support now accepts up to 10,000 characters, with a visible note when the request is truncated to 1,800.
+
+### Added
+- Service-worker tests, request-context tests for detached contexts, and CI-compatible `npm test` across both suites.
+
+### Fixed
+- The duplicated dictionary-candidate regex in the language-change path used `\\s` and disagreed with the icon path; both now share one pure-word matcher.
+- Reply budgets widened to 12s / 6s so a worker cold start or retry cannot produce a false timeout.
+- A dismissed card's context no longer diverges from the request manager: the reply is still cached but never painted into a hidden card.
+
 ## [0.1.3] - 2026-11-27
 
 ### Added
@@ -45,15 +69,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - No automated tests yet.
 
 [0.1.0]: https://github.com/ZXQ1227/ET-Chrome-Extension/releases/tag/v0.1.0
-
-## [Unreleased] - Phase 1
-
-### Changed
-- Removed the Save control and stopped creating new `savedWords` entries. Existing local `savedWords` data is intentionally preserved.
-- Made English the explicit translation source language and removed the misleading language-swap control.
-- Added a selection-scoped request manager so stale translation and dictionary responses cannot overwrite the current selection.
-- Invalidated in-flight work when the selection context changes or the popup is dismissed.
-- Centralized popup lifecycle transitions for closed/open/pinned states; Escape, outside click, close, and scroll share the close path.
-
-### Added
-- Node.js built-in tests for request identity, supersession, target-language changes, and context invalidation.
