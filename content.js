@@ -70,7 +70,7 @@
         <option value="ko">Korean</option><option value="fr">French</option>
         <option value="de">German</option><option value="es">Spanish</option>
       </select>
-      <button class="et-tool" data-action="pin" title="Keep popup open" aria-label="Pin">📌</button>
+      <button class="et-tool" data-action="pin" title="Keep popup open" aria-label="Pin" aria-pressed="false">📌</button>
       <button class="et-tool" data-action="close" title="Close" aria-label="Close">×</button>
     </div>
     <div class="et-body">
