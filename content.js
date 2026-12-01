@@ -92,6 +92,7 @@
   let selectedText = '';
   let selectionRect = null;
   let pinned = false;
+  let popupState = 'closed';
   let targetLang = 'zh-CN';
   const requestManager = window.ETRequestManager.createRequestManager();
   let currentContext = null;
@@ -163,11 +164,19 @@
     }
   }
 
-  function hideAll() {
-    if (pinned) return;
+  function closePopup(force = false) {
+    if (pinned && !force) return;
+    pinned = false;
+    popupState = 'closed';
+    requestManager.invalidate();
+    currentContext = null;
+    selectedText = '';
     icon.style.display = 'none';
     card.style.display = 'none';
+    const pinButton = card.querySelector('[data-action="pin"]');
+    if (pinButton) { pinButton.style.opacity = '.65'; pinButton.title = 'Keep popup open'; pinButton.setAttribute('aria-pressed', 'false'); }
   }
+  function hideAll() { closePopup(false); }
   function place(el, x, y, width=36, height=36) {
     const pad = 10;
     const left = Math.max(pad, Math.min(x, innerWidth - width - pad));
@@ -178,7 +187,7 @@
     if (pinned) return;
     const sel = window.getSelection();
     const txt = sel ? sel.toString().trim() : '';
-    if (!txt || txt.length > 2500) { requestManager.invalidate(); currentContext = null; selectedText = ''; icon.style.display='none'; card.style.display='none'; return; }
+    if (!txt || txt.length > 2500) { closePopup(false); return; }
     selectedText = txt;
     currentContext = requestManager.createSelection(txt, 'en', targetLang);
     const range = sel.getRangeAt(0);
@@ -189,6 +198,7 @@
     const rects = range.getClientRects();
     const endRect = rects.length ? rects[rects.length - 1] : selectionRect;
     placeSelectionIcon(endRect);
+    popupState = 'closed';
     icon.style.display = 'grid';
     card.style.display = 'none';
   }
@@ -227,6 +237,7 @@
     let cardY = anchor.bottom + 12;
     if (cardY + 340 > innerHeight) cardY = Math.max(10, anchor.top - 352);
     place(card, cardX, cardY, Math.min(430, innerWidth-20), 320);
+    popupState = 'open';
     card.style.display='block';
     $('.et-source').textContent = selectedText;
     $('.et-result').innerHTML = '<span class="et-loading">Translating…</span>';
@@ -324,13 +335,13 @@
     if (/^[a-zA-Z][a-zA-Z\\s'-]{0,60}$/.test(context.selectedText)) lookupWord(context);
     await translationTask;
   });
-  card.querySelector('[data-action="close"]').addEventListener('click', () => {
-    pinned = false; requestManager.invalidate(); currentContext = null; selectedText = '';
-    card.style.display='none'; icon.style.display='none';
-  });
+  card.querySelector('[data-action="close"]').addEventListener('click', () => closePopup(true));
   card.querySelector('[data-action="pin"]').addEventListener('click', e => {
-    pinned = !pinned; e.currentTarget.style.opacity = pinned ? '1' : '.65';
+    pinned = !pinned;
+    popupState = pinned ? 'pinned' : 'open';
+    e.currentTarget.style.opacity = pinned ? '1' : '.65';
     e.currentTarget.title = pinned ? 'Unpin popup' : 'Keep popup open';
+    e.currentTarget.setAttribute('aria-pressed', String(pinned));
   });
   card.querySelectorAll('[data-voice]').forEach(btn => btn.addEventListener('click', () => {
     const locale = btn.dataset.voice;
@@ -359,13 +370,11 @@
 
   document.addEventListener('click', e => {
     if (e.composedPath().includes(host)) return;
-    if (!pinned) { requestManager.invalidate(); currentContext = null; selectedText = ''; card.style.display='none'; icon.style.display='none'; }
+    closePopup(false);
   });
   document.addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || card.style.display !== 'block') return;
-    pinned = false; requestManager.invalidate(); currentContext = null; selectedText = '';
-    card.style.display='none'; icon.style.display='none';
+    if (e.key === 'Escape' && popupState !== 'closed') closePopup(true);
   });
-  window.addEventListener('scroll', () => { if (!pinned) { requestManager.invalidate(); currentContext = null; icon.style.display='none'; card.style.display='none'; } }, true);
+  window.addEventListener('scroll', () => closePopup(false), true);
   window.addEventListener('resize', () => { if (!pinned) hideAll(); });
 })();
