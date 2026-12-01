@@ -107,8 +107,6 @@
   const REQUEST_TIMEOUT = 8000;
   const MAX_QUERY_CHARS = 1800;
 
-  let translateSeq = 0;
-  let activeRequest = null;
 
   function hash(text) {
     let h = 0x811c9dc5;
