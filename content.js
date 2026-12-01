@@ -24,7 +24,6 @@
     .et-logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#5847f5,#05a9d8);color:white;
       display:grid;place-items:center;font-weight:800;font-size:14px}
     .et-lang{font-weight:650;color:#64748b;white-space:nowrap}
-    .et-swap{border:0;background:transparent;color:#64748b;font-size:20px;cursor:pointer;padding:2px}
     .et-select{height:36px;min-width:130px;flex:1;border:1px solid #c7d2fe;border-radius:10px;background:#f1f3ff;
       color:#5145e8;font-weight:650;padding:0 10px;font-size:14px}
     .et-tool{border:0;background:transparent;color:#64748b;font-size:19px;cursor:pointer;padding:3px}
@@ -94,7 +93,6 @@
   let selectionRect = null;
   let pinned = false;
   let targetLang = 'zh-CN';
-  let lastSelection = '';
   const requestManager = window.ETRequestManager.createRequestManager();
   let currentContext = null;
 
@@ -183,7 +181,7 @@
     const sel = window.getSelection();
     const txt = sel ? sel.toString().trim() : '';
     if (!txt || txt.length > 2500) { requestManager.invalidate(); currentContext = null; selectedText = ''; icon.style.display='none'; card.style.display='none'; return; }
-    selectedText = txt; lastSelection = txt;
+    selectedText = txt;
     currentContext = requestManager.createSelection(txt, 'en', targetLang);
     const range = sel.getRangeAt(0);
     selectionRect = range.getBoundingClientRect();
