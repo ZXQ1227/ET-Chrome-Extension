@@ -53,6 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Made English the explicit translation source language and removed the misleading language-swap control.
 - Added a selection-scoped request manager so stale translation and dictionary responses cannot overwrite the current selection.
 - Invalidated in-flight work when the selection context changes or the popup is dismissed.
+- Centralized popup lifecycle transitions for closed/open/pinned states; Escape, outside click, close, and scroll share the close path.
 
 ### Added
 - Node.js built-in tests for request identity, supersession, target-language changes, and context invalidation.
