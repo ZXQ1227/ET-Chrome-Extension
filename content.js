@@ -115,6 +115,8 @@
   const requestManager = window.ETRequestManager.createRequestManager();
   const onDevice = window.ETOnDevice ? window.ETOnDevice.createOnDevice() : null;
   let currentContext = null;
+  let activeAudio = null;
+  const pronunciationAudioCache = new Map();
 
   // Google remains the default path because its quality is clearly better. The
   // on-device model (capped at 1.5s inside on-device.js) only answers for rate
@@ -435,23 +437,14 @@
       if (!response || !response.ok || !Array.isArray(response.data)) return;
       const entry = response.data[0];
       if (!entry) return;
-      const phonetics = Array.isArray(entry.phonetics) ? entry.phonetics : [];
-      const findAccentIpa = (locale) => {
-        const isUk = locale === 'en-GB';
-        const match = phonetics.find(p => {
-          const audio = (p.audio || '').toLowerCase();
-          return p.text && (isUk
-            ? /(?:uk|british|gb)(?:[-_.]|\.)/.test(audio) || /-uk\./.test(audio)
-            : /(?:us|american)(?:[-_.]|\.)/.test(audio) || /-us\./.test(audio));
-        });
-        return match?.text || '';
-      };
-      const fallbackIpa = entry.phonetic || phonetics.find(p => p.text)?.text || '';
-      const ukIpa = findAccentIpa('en-GB') || fallbackIpa;
-      const usIpa = findAccentIpa('en-US') || fallbackIpa;
-      $('[data-ipa="en-GB"]').textContent = ukIpa || '/ — /';
-      $('[data-ipa="en-US"]').textContent = usIpa || '/ — /';
-      const phonetic = fallbackIpa;
+      const pronunciations = window.ETPronunciation.resolve(entry);
+      for (const locale of ['en-GB', 'en-US']) {
+        const button = card.querySelector('[data-voice="' + locale + '"]');
+        const pronunciation = pronunciations[locale];
+        button.dataset.audioUrl = pronunciation.audio;
+        $('[data-ipa="' + locale + '"]').textContent = pronunciation.ipa || '音标暂不可用';
+      }
+      const phonetic = entry.phonetic || '';
       if (phonetic) $('.et-phonetic').textContent = phonetic;
       const defs = [];
       for (const meaning of (entry.meanings || []).slice(0,3)) {
@@ -494,19 +487,73 @@
     e.currentTarget.title = pinned ? 'Unpin popup' : 'Keep popup open';
     e.currentTarget.setAttribute('aria-pressed', String(pinned));
   });
-  card.querySelectorAll('[data-voice]').forEach(btn => btn.addEventListener('click', () => {
-    const locale = btn.dataset.voice;
-    const synth = window.speechSynthesis;
-    synth.cancel();
+  function setPronunciationStatus(message) {
+    $('.et-status').textContent = message;
+  }
+
+  function findExactVoice(locale) {
+    const voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
+    const normalized = locale.toLowerCase();
+    return voices.find(voice => voice.lang.toLowerCase() === normalized) ||
+      voices.find(voice => voice.lang.toLowerCase().startsWith(normalized + '-')) || null;
+  }
+
+  async function getPronunciationBlobUrl(audioUrl) {
+    if (pronunciationAudioCache.has(audioUrl)) return pronunciationAudioCache.get(audioUrl);
+    const response = await chrome.runtime.sendMessage({ kind: 'pronunciationAudio', url: audioUrl });
+    if (!response || !response.ok || !response.audioBase64) {
+      throw new Error('Accent-specific audio could not be loaded');
+    }
+    const binary = atob(response.audioBase64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const blob = new Blob([bytes], { type: response.mimeType || 'audio/mpeg' });
+    const blobUrl = URL.createObjectURL(blob);
+    pronunciationAudioCache.set(audioUrl, blobUrl);
+    return blobUrl;
+  }
+
+  async function playPronunciation(button) {
+    const locale = button.dataset.voice;
+    const accentName = locale === 'en-GB' ? '英式' : '美式';
+    const audioUrl = button.dataset.audioUrl || '';
+    if (activeAudio) { activeAudio.pause(); activeAudio = null; }
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+
+    if (audioUrl) {
+      try {
+        setPronunciationStatus('正在加载' + accentName + '原生发音…');
+        const blobUrl = await getPronunciationBlobUrl(audioUrl);
+        const audio = new Audio(blobUrl);
+        activeAudio = audio;
+        audio.playbackRate = 0.78;
+        audio.addEventListener('ended', () => { if (activeAudio === audio) activeAudio = null; }, { once: true });
+        await audio.play();
+        setPronunciationStatus('正在播放' + accentName + '词典原生音频（慢速）');
+        return;
+      } catch (_) {
+        setPronunciationStatus(accentName + '词典音频加载失败，请稍后重试');
+        return;
+      }
+    }
+
+    const voice = findExactVoice(locale);
+    if (!voice) {
+      setPronunciationStatus('暂无可验证的' + accentName + '音频或系统语音');
+      return;
+    }
     const utterance = new SpeechSynthesisUtterance(selectedText);
     utterance.lang = locale;
+    utterance.voice = voice;
     utterance.rate = 0.78;
-    const voices = synth.getVoices();
-    const matching = voices.filter(v => v.lang.toLowerCase().startsWith(locale.toLowerCase()));
-    if (matching.length) utterance.voice = matching[0];
-    synth.speak(utterance);
-    $('.et-status').textContent = locale === 'en-GB' ? 'Playing British pronunciation' : 'Playing American pronunciation';
-  }));
+    utterance.onstart = () => setPronunciationStatus('正在播放' + accentName + '系统语音（慢速）');
+    utterance.onerror = () => setPronunciationStatus(accentName + '系统语音播放失败');
+    window.speechSynthesis.speak(utterance);
+  }
+
+  card.querySelectorAll('[data-voice]').forEach(button => {
+    button.addEventListener('click', () => { void playPronunciation(button); });
+  });
 
   // Retry after a failure: re-run the current selection in the current language
   // without making the reader re-select the text.
