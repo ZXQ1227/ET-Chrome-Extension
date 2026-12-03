@@ -21,6 +21,7 @@
       "js": [
         "request-manager.js",
         "on-device.js",
+        "pronunciation.js",
         "content.js"
       ],
       "run_at": "document_idle"
