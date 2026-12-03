@@ -37,11 +37,19 @@
     .et-defrow{display:flex;gap:10px;align-items:flex-start;color:#64748b;font-size:14px}
     .et-pos{flex:none;border:1px solid #c7d2fe;color:#5145e8;background:#f1f3ff;border-radius:7px;padding:2px 8px;font-weight:650}
     .et-foot{border-top:1px solid #dce2ed;padding:12px 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    .et-pron{border:1px solid #dce3ef;background:#fff;border-radius:10px;padding:9px 12px;color:#172033;
-      font-size:13px;font-weight:650;cursor:pointer;display:flex;align-items:center;gap:7px}
-    .et-pron:hover{border-color:#a5b4fc;background:#f5f6ff}
-    .et-pron .flag{font-size:16px}
-    .et-status{font-size:11px;color:#8490a3;margin-left:auto}
+    .et-foot{border-top:1px solid #dce2ed;padding:12px 14px;display:flex;align-items:center;justify-content:center;gap:12px}
+    .et-pron-group{display:flex;align-items:center;gap:12px;min-width:0}
+    .et-pron{appearance:none;-webkit-appearance:none;min-width:0;flex:1;border:0;background:#f0f2f6;border-radius:999px;
+      padding:10px 14px;color:#172033;font-size:13px;font-weight:650;cursor:pointer;display:flex;align-items:center;
+      justify-content:center;gap:8px;white-space:nowrap;transition:background .16s ease,transform .16s ease}
+    .et-pron:hover{background:#e8ebf1}
+    .et-pron:active{transform:scale(.98)}
+    .et-pron .et-accent{font-size:12px;color:#737b89;font-weight:500;letter-spacing:.01em}
+    .et-pron .et-ipa{font-size:13px;color:#858b98;font-weight:450;font-family:Inter,Arial,sans-serif}
+    .et-pron .et-speak{color:#e34b43;display:inline-flex;align-items:center;justify-content:center;flex:none}
+    .et-pron .et-speak svg{width:17px;height:17px;display:block}
+    .et-pron-separator{width:1px;height:30px;background:#d9dde5;flex:none}
+    .et-status{font-size:11px;color:#8490a3;display:none}
     .et-error{font-size:13px;color:#b42318}
     .et-loading{color:#7b8496;font-size:14px}
     .et-note{font-size:11px;color:#8490a3;margin:-4px 0 9px}
@@ -82,10 +90,19 @@
       <div class="et-divider"></div>
       <div class="et-defs"></div>
     </div>
-    <div class="et-foot">
-      <button class="et-pron" data-voice="en-GB"><span class="flag">🇬🇧</span> British</button>
-      <button class="et-pron" data-voice="en-US"><span class="flag">🇺🇸</span> American</button>
-      <span class="et-status">Read original text</span>
+    <div class="et-foot" aria-label="Pronunciation">
+      <div class="et-pron-group">
+        <button class="et-pron" data-voice="en-GB" aria-label="Play British pronunciation">
+          <span class="et-accent">英</span><span class="et-ipa" data-ipa="en-GB">/ — /</span>
+          <span class="et-speak" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg></span>
+        </button>
+        <span class="et-pron-separator" aria-hidden="true"></span>
+        <button class="et-pron" data-voice="en-US" aria-label="Play American pronunciation">
+          <span class="et-accent">美</span><span class="et-ipa" data-ipa="en-US">/ — /</span>
+          <span class="et-speak" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg></span>
+        </button>
+      </div>
+      <span class="et-status" aria-live="polite">Read original text</span>
     </div>`;
   shadow.appendChild(card);
 
@@ -317,6 +334,8 @@
       : selectedText;
     $('.et-result').innerHTML = '<span class="et-loading">Translating…</span>';
     $('.et-phonetic').textContent = '';
+    $('[data-ipa="en-GB"]').textContent = '/ — /';
+    $('[data-ipa="en-US"]').textContent = '/ — /';
     $('.et-defs').innerHTML = '';
     $('.et-status').textContent = 'Read original text';
     const context = currentContext;
@@ -416,7 +435,23 @@
       if (!response || !response.ok || !Array.isArray(response.data)) return;
       const entry = response.data[0];
       if (!entry) return;
-      const phonetic = entry.phonetics?.find(p => p.text)?.text || '';
+      const phonetics = Array.isArray(entry.phonetics) ? entry.phonetics : [];
+      const findAccentIpa = (locale) => {
+        const isUk = locale === 'en-GB';
+        const match = phonetics.find(p => {
+          const audio = (p.audio || '').toLowerCase();
+          return p.text && (isUk
+            ? /(?:uk|british|gb)(?:[-_.]|\.)/.test(audio) || /-uk\./.test(audio)
+            : /(?:us|american)(?:[-_.]|\.)/.test(audio) || /-us\./.test(audio));
+        });
+        return match?.text || '';
+      };
+      const fallbackIpa = entry.phonetic || phonetics.find(p => p.text)?.text || '';
+      const ukIpa = findAccentIpa('en-GB') || fallbackIpa;
+      const usIpa = findAccentIpa('en-US') || fallbackIpa;
+      $('[data-ipa="en-GB"]').textContent = ukIpa || '/ — /';
+      $('[data-ipa="en-US"]').textContent = usIpa || '/ — /';
+      const phonetic = fallbackIpa;
       if (phonetic) $('.et-phonetic').textContent = phonetic;
       const defs = [];
       for (const meaning of (entry.meanings || []).slice(0,3)) {
@@ -443,6 +478,8 @@
     if (!currentContext) return;
     $('.et-result').textContent = 'Translating…';
     $('.et-phonetic').textContent = '';
+    $('[data-ipa="en-GB"]').textContent = '/ — /';
+    $('[data-ipa="en-US"]').textContent = '/ — /';
     $('.et-defs').innerHTML = '';
     const context = currentContext;
     const translationTask = translate(context);
@@ -463,10 +500,10 @@
     synth.cancel();
     const utterance = new SpeechSynthesisUtterance(selectedText);
     utterance.lang = locale;
+    utterance.rate = 0.78;
     const voices = synth.getVoices();
     const matching = voices.filter(v => v.lang.toLowerCase().startsWith(locale.toLowerCase()));
     if (matching.length) utterance.voice = matching[0];
-    utterance.rate = 0.92;
     synth.speak(utterance);
     $('.et-status').textContent = locale === 'en-GB' ? 'Playing British pronunciation' : 'Playing American pronunciation';
   }));
