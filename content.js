@@ -329,6 +329,7 @@
     sourceAudioButton.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>';
     $('.et-source').replaceChildren(document.createTextNode(sourcePreview), sourceAudioButton);
     $('.et-result').innerHTML = '<span class="et-loading">Translating…</span>';
+    britishAudioUrl = '';
     $('.et-phonetic-text').textContent = '';
     $('.et-inline-pron').style.display = 'none';
     britishAudioUrl = '';
@@ -430,7 +431,7 @@
       const pronunciations = window.ETPronunciation.resolve(entry);
       const britishPronunciation = pronunciations['en-GB'];
       britishAudioUrl = britishPronunciation.audio || '';
-      const britishIpa = britishPronunciation.ipa || entry.phonetic || '';      const britishIpa = pronunciations['en-GB'].ipa || entry.phonetic || '';
+      const britishIpa = britishPronunciation.ipa || entry.phonetic || '';
       $('.et-phonetic-text').textContent = britishIpa;
       $('.et-inline-pron').style.display = britishIpa ? 'inline-flex' : 'none';
 
@@ -485,6 +486,7 @@
     currentContext = requestManager.updateTargetLang(targetLang);
     if (!currentContext) return;
     $('.et-result').textContent = 'Translating…';
+    britishAudioUrl = '';
     $('.et-phonetic-text').textContent = '';
     $('.et-inline-pron').style.display = 'none';
     $('.et-defs').innerHTML = '';
