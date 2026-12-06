@@ -107,3 +107,18 @@ test('invalidate aborts detached work as well', () => {
   assert.equal(manager.isCurrent(request), false);
   assert.equal(manager.begin('dictionary', context), null);
 });
+
+
+test('changing the full language pair creates a new context and invalidates old work', () => {
+  const manager = createRequestManager();
+  const initial = manager.createSelection('hello', 'en', 'zh-CN');
+  const translation = manager.begin('translation', initial);
+  const reversed = manager.updateLanguagePair('zh-CN', 'en');
+
+  assert.equal(reversed.selectionId, initial.selectionId);
+  assert.notEqual(reversed.contextId, initial.contextId);
+  assert.equal(reversed.sourceLang, 'zh-CN');
+  assert.equal(reversed.targetLang, 'en');
+  assert.equal(translation.controller.signal.aborted, true);
+  assert.equal(manager.isCurrent(translation), false);
+});

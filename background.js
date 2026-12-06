@@ -10,7 +10,7 @@ const NETWORK_TIMEOUT = 4000;
 const RETRY_DELAY = 400;
 const MAX_TEXT_CHARS = 1800;
 const MAX_WORD_CHARS = 80;
-const LANGUAGE_CODES = new Set(['zh-CN', 'ja', 'ko', 'fr', 'de', 'es']);
+const LANGUAGE_CODES = new Set(['en', 'zh-CN', 'ja', 'ko', 'fr', 'de', 'es']);
 
 function failure(code) {
   return { ok: false, code };
@@ -44,11 +44,13 @@ async function fetchWithRetry(url) {
   return response;
 }
 
-async function translate({ text, lang } = {}) {
+async function translate({ text, sourceLang = 'en', targetLang, lang } = {}) {
+  // `lang` remains a compatibility alias for older in-flight extension messages.
+  const target = targetLang || lang;
   if (typeof text !== 'string' || !text.trim()) return failure('empty');
-  if (!LANGUAGE_CODES.has(lang)) return failure('shape');
+  if (!LANGUAGE_CODES.has(sourceLang) || !LANGUAGE_CODES.has(target) || sourceLang === target) return failure('shape');
   const query = text.slice(0, MAX_TEXT_CHARS);
-  const url = `${TRANSLATE_ENDPOINT}?client=gtx&sl=en&tl=${encodeURIComponent(lang)}&dt=t&q=${encodeURIComponent(query)}`;
+  const url = `${TRANSLATE_ENDPOINT}?client=gtx&sl=${encodeURIComponent(sourceLang)}&tl=${encodeURIComponent(target)}&dt=t&q=${encodeURIComponent(query)}`;
   let response;
   try {
     response = await fetchWithRetry(url);

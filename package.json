@@ -1,8 +1,8 @@
 {
   "name": "et-chrome-extension",
   "private": true,
-  "version": "0.1.4",
-  "description": "Lightweight English reading assistant Chrome extension",
+  "version": "0.2.0",
+  "description": "Lightweight seven-language bidirectional translation Chrome extension",
   "scripts": {
     "test": "node --check content.js && node --check pronunciation.js && node --check request-manager.js && node --check on-device.js && node --check background.js && node --test tests/*.test.js"
   }
