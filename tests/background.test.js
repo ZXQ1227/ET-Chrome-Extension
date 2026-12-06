@@ -39,12 +39,55 @@ function send(handler, message) {
 }
 
 const GOOGLE_SHAPE = [[['你好', 'hello', null, null, 10]]];
+const ENGLISH_SHAPE = [[['hello', '你好', null, null, 10]]];
 
-test('translate returns the text from a valid Google response', async () => {
+test('translate returns the text for the default English-to-Chinese pair', async () => {
   const handler = loadHandler(() => Promise.resolve(response(GOOGLE_SHAPE)));
-  assert.deepEqual(await send(handler, { kind: 'translate', text: 'hello', lang: 'zh-CN' }), {
+  assert.deepEqual(await send(handler, { kind: 'translate', text: 'hello', sourceLang: 'en', targetLang: 'zh-CN' }), {
     ok: true, text: '你好'
   });
+});
+
+test('translate builds a reverse Chinese-to-English request', async () => {
+  let requestedUrl = '';
+  const handler = loadHandler(url => { requestedUrl = url; return Promise.resolve(response(ENGLISH_SHAPE)); });
+  assert.deepEqual(await send(handler, { kind: 'translate', text: '你好', sourceLang: 'zh-CN', targetLang: 'en' }), {
+    ok: true, text: 'hello'
+  });
+  assert.match(requestedUrl, /[?&]sl=zh-CN(?:&|$)/);
+  assert.match(requestedUrl, /[?&]tl=en(?:&|$)/);
+});
+
+test('all 42 distinct supported language pairs are accepted', async () => {
+  const languages = ['en', 'zh-CN', 'ja', 'ko', 'fr', 'de', 'es'];
+  for (const sourceLang of languages) {
+    for (const targetLang of languages) {
+      if (sourceLang === targetLang) continue;
+      let called = false;
+      const handler = loadHandler(() => { called = true; return Promise.resolve(response(GOOGLE_SHAPE)); });
+      const result = await send(handler, { kind: 'translate', text: 'sample', sourceLang, targetLang });
+      assert.equal(result.ok, true, `${sourceLang} -> ${targetLang}`);
+      assert.equal(called, true, `${sourceLang} -> ${targetLang} should call provider`);
+    }
+  }
+});
+
+test('translate rejects identical source and target languages before fetching', async () => {
+  let called = false;
+  const handler = loadHandler(() => { called = true; return Promise.resolve(response(GOOGLE_SHAPE)); });
+  assert.deepEqual(await send(handler, { kind: 'translate', text: 'hello', sourceLang: 'en', targetLang: 'en' }), {
+    ok: false, code: 'shape'
+  });
+  assert.equal(called, false);
+});
+
+test('translate rejects an unsupported source language before fetching', async () => {
+  let called = false;
+  const handler = loadHandler(() => { called = true; return Promise.resolve(response(GOOGLE_SHAPE)); });
+  assert.deepEqual(await send(handler, { kind: 'translate', text: 'hello', sourceLang: 'xx', targetLang: 'en' }), {
+    ok: false, code: 'shape'
+  });
+  assert.equal(called, false);
 });
 
 test('translate retries once on 429 and returns the successful result', async () => {
@@ -83,7 +126,7 @@ test('translate retries once on 5xx', async () => {
 test('translate rejects an unsupported target language before fetching', async () => {
   let called = false;
   const handler = loadHandler(() => { called = true; return Promise.resolve(response(GOOGLE_SHAPE)); });
-  assert.deepEqual(await send(handler, { kind: 'translate', text: 'hello', lang: 'xx' }), {
+  assert.deepEqual(await send(handler, { kind: 'translate', text: 'hello', sourceLang: 'en', targetLang: 'xx' }), {
     ok: false, code: 'shape'
   });
   assert.equal(called, false);
