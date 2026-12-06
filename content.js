@@ -89,7 +89,6 @@
       </div>
       <div class="et-divider"></div>
       <div class="et-defs"></div>
-    </div>
     </div>`;
   shadow.appendChild(card);
 
