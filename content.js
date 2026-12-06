@@ -115,6 +115,8 @@
   const syncLanguageControls = () => {
     sourceSelect.value = sourceLang;
     targetSelect.value = targetLang;
+    for (const option of sourceSelect.options) option.disabled = option.value === targetLang;
+    for (const option of targetSelect.options) option.disabled = option.value === sourceLang;
   };
   const languageSettingsReady = (async () => {
     try {
@@ -340,6 +342,23 @@
     return /^[a-zA-Z][a-zA-Z'-]{0,60}$/.test(text);
   }
 
+  function renderSourcePreview() {
+    const sourcePreview = selectedText.length > SOURCE_PREVIEW_CHARS
+      ? `${selectedText.slice(0, SOURCE_PREVIEW_CHARS)}…`
+      : selectedText;
+    const sourceNodes = [document.createTextNode(sourcePreview)];
+    if (sourceLang === 'en') {
+      const sourceAudioButton = document.createElement('button');
+      sourceAudioButton.className = 'et-source-pron';
+      sourceAudioButton.type = 'button';
+      sourceAudioButton.setAttribute('aria-label', '播放英式发音');
+      sourceAudioButton.title = '播放英式发音';
+      sourceAudioButton.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>';
+      sourceNodes.push(sourceAudioButton);
+    }
+    $('.et-source').replaceChildren(...sourceNodes);
+  }
+
   icon.addEventListener('click', async () => {
     if (!selectedText) return;
     await languageSettingsReady;
@@ -363,20 +382,7 @@
     place(card, cardX, openBelow ? anchor.bottom + 12 : anchor.top - 12 - maxHeight, width, maxHeight);
     popupState = 'open';
     card.style.display='block';
-    const sourcePreview = selectedText.length > SOURCE_PREVIEW_CHARS
-      ? `${selectedText.slice(0, SOURCE_PREVIEW_CHARS)}…`
-      : selectedText;
-    const sourceNodes = [document.createTextNode(sourcePreview)];
-    if (sourceLang === 'en') {
-      const sourceAudioButton = document.createElement('button');
-      sourceAudioButton.className = 'et-source-pron';
-      sourceAudioButton.type = 'button';
-      sourceAudioButton.setAttribute('aria-label', '播放英式发音');
-      sourceAudioButton.title = '播放英式发音';
-      sourceAudioButton.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>';
-      sourceNodes.push(sourceAudioButton);
-    }
-    $('.et-source').replaceChildren(...sourceNodes);
+    renderSourcePreview();
     $('.et-result').innerHTML = '<span class="et-loading">Translating…</span>';
     britishAudioUrl = '';
     $('.et-phonetic-text').textContent = '';
@@ -539,6 +545,7 @@
     targetLang = nextTargetLang;
     syncLanguageControls();
     persistLanguagePair();
+    renderSourcePreview();
     if (!selectedText) return;
     currentContext = requestManager.updateLanguagePair(sourceLang, targetLang);
     if (!currentContext) return;
