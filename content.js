@@ -41,20 +41,6 @@
     .et-defs{display:flex;flex-direction:column;gap:8px}
     .et-defrow{display:flex;gap:10px;align-items:flex-start;color:#64748b;font-size:14px}
     .et-pos{flex:none;border:1px solid #c7d2fe;color:#5145e8;background:#f1f3ff;border-radius:7px;padding:2px 8px;font-weight:650}
-    .et-foot{border-top:1px solid #dce2ed;padding:12px 14px;display:flex;align-items:center;justify-content:center}
-
-    .et-pron-group{display:flex;align-items:center;gap:12px;width:100%;max-width:360px;min-width:0}
-    .et-pron{appearance:none;-webkit-appearance:none;min-width:0;flex:1;border:0;background:#f0f2f6;border-radius:999px;
-      padding:10px 14px;color:#172033;font-size:13px;font-weight:650;cursor:pointer;display:flex;align-items:center;
-      justify-content:center;gap:8px;white-space:nowrap;transition:background .16s ease,transform .16s ease}
-    .et-pron:hover{background:#e8ebf1}
-    .et-pron:active{transform:scale(.98)}
-    .et-pron .et-accent{font-size:12px;color:#737b89;font-weight:500;letter-spacing:.01em}
-    .et-pron .et-ipa{font-size:13px;color:#858b98;font-weight:450;font-family:Inter,Arial,sans-serif}
-    .et-pron .et-speak{color:#e34b43;display:inline-flex;align-items:center;justify-content:center;flex:none}
-    .et-pron .et-speak svg{width:17px;height:17px;display:block}
-    .et-pron-separator{width:1px;height:30px;background:#d9dde5;flex:none}
-    .et-status{font-size:11px;color:#8490a3;display:none}
     .et-error{font-size:13px;color:#b42318}
     .et-loading{color:#7b8496;font-size:14px}
     .et-note{font-size:11px;color:#8490a3;margin:-4px 0 9px}
@@ -100,19 +86,6 @@
       <div class="et-divider"></div>
       <div class="et-defs"></div>
     </div>
-    <div class="et-foot" aria-label="Pronunciation">
-      <div class="et-pron-group">
-        <button class="et-pron" data-voice="en-GB" aria-label="Play British pronunciation">
-          <span class="et-accent">英</span><span class="et-ipa" data-ipa="en-GB">/ — /</span>
-          <span class="et-speak" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg></span>
-        </button>
-        <span class="et-pron-separator" aria-hidden="true"></span>
-        <button class="et-pron" data-voice="en-US" aria-label="Play American pronunciation">
-          <span class="et-accent">美</span><span class="et-ipa" data-ipa="en-US">/ — /</span>
-          <span class="et-speak" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg></span>
-        </button>
-      </div>
-      <span class="et-status" aria-live="polite">Read original text</span>
     </div>`;
   shadow.appendChild(card);
 
@@ -127,6 +100,7 @@
   let currentContext = null;
   let activeAudio = null;
   const pronunciationAudioCache = new Map();
+  let britishAudioUrl = '';
 
   // Google remains the default path because its quality is clearly better. The
   // on-device model (capped at 1.5s inside on-device.js) only answers for rate
@@ -347,10 +321,8 @@
     $('.et-result').innerHTML = '<span class="et-loading">Translating…</span>';
     $('.et-phonetic-text').textContent = '';
     $('.et-inline-pron').style.display = 'none';
-    $('[data-ipa="en-GB"]').textContent = '/ — /';
-    $('[data-ipa="en-US"]').textContent = '/ — /';
+    britishAudioUrl = '';
     $('.et-defs').innerHTML = '';
-    $('.et-status').textContent = 'Read original text';
     const context = currentContext;
     if (!context) return;
     const translationTask = translate(context);
@@ -374,8 +346,7 @@
       if (cached) {
         if (requestManager.isVisible(request)) {
           result.textContent = cached;
-          $('.et-status').textContent = 'Cached result';
-        }
+              }
         return;
       }
       // Google's quality is clearly better, so the network stays the default.
@@ -389,8 +360,7 @@
         void cacheSet(key, value);
         if (requestManager.isVisible(request)) {
           result.textContent = value;
-          $('.et-status').textContent = 'On-device result';
-        }
+              }
         return 'hit';
       };
 
@@ -424,8 +394,7 @@
       void cacheSet(key, response.text);
       if (!requestManager.isVisible(request)) return;
       result.textContent = response.text;
-      $('.et-status').textContent = 'Read original text';
-    } catch (e) {
+      } catch (e) {
       if (!requestManager.isCurrent(request) || !requestManager.isVisible(request)) return;
       const code = e && e.name === 'AbortError' ? 'timeout' : (e && e.code) || 'network';
       result.innerHTML = `<span class="et-error">${escapeHtml(messageFor({ code }))}</span><button class="et-retry" type="button">Retry</button>`;
@@ -449,13 +418,9 @@
       const entry = response.data[0];
       if (!entry) return;
       const pronunciations = window.ETPronunciation.resolve(entry);
-      for (const locale of ['en-GB', 'en-US']) {
-        const button = card.querySelector('[data-voice="' + locale + '"]');
-        const pronunciation = pronunciations[locale];
-        button.dataset.audioUrl = pronunciation.audio;
-        $('[data-ipa="' + locale + '"]').textContent = pronunciation.ipa || '音标暂不可用';
-      }
-      const britishIpa = pronunciations['en-GB'].ipa || entry.phonetic || '';
+      const britishPronunciation = pronunciations['en-GB'];
+      britishAudioUrl = britishPronunciation.audio || '';
+      const britishIpa = britishPronunciation.ipa || entry.phonetic || '';
       $('.et-phonetic-text').textContent = britishIpa;
       $('.et-inline-pron').style.display = britishIpa ? 'inline-flex' : 'none';
 
@@ -512,8 +477,7 @@
     $('.et-result').textContent = 'Translating…';
     $('.et-phonetic-text').textContent = '';
     $('.et-inline-pron').style.display = 'none';
-    $('[data-ipa="en-GB"]').textContent = '/ — /';
-    $('[data-ipa="en-US"]').textContent = '/ — /';
+    britishAudioUrl = '';
     $('.et-defs').innerHTML = '';
     const context = currentContext;
     const translationTask = translate(context);
@@ -528,10 +492,6 @@
     e.currentTarget.title = pinned ? 'Unpin popup' : 'Keep popup open';
     e.currentTarget.setAttribute('aria-pressed', String(pinned));
   });
-  function setPronunciationStatus(message) {
-    $('.et-status').textContent = message;
-  }
-
   function findExactVoice(locale) {
     const voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
     const normalized = locale.toLowerCase();
@@ -554,52 +514,40 @@
     return blobUrl;
   }
 
-  async function playPronunciation(button) {
-    const locale = button.dataset.voice;
+  async function playPronunciation(locale, audioUrl = '') {
     const accentName = locale === 'en-GB' ? '英式' : '美式';
-    const audioUrl = button.dataset.audioUrl || '';
     if (activeAudio) { activeAudio.pause(); activeAudio = null; }
     if (window.speechSynthesis) window.speechSynthesis.cancel();
 
     if (audioUrl) {
       try {
-        setPronunciationStatus('正在加载' + accentName + '原生发音…');
         const blobUrl = await getPronunciationBlobUrl(audioUrl);
         const audio = new Audio(blobUrl);
         activeAudio = audio;
         audio.playbackRate = 0.78;
         audio.addEventListener('ended', () => { if (activeAudio === audio) activeAudio = null; }, { once: true });
         await audio.play();
-        setPronunciationStatus('正在播放' + accentName + '词典原生音频（慢速）');
         return;
       } catch (_) {
-        setPronunciationStatus(accentName + '词典音频加载失败，请稍后重试');
         return;
       }
     }
 
     const voice = findExactVoice(locale);
     if (!voice) {
-      setPronunciationStatus('暂无可验证的' + accentName + '音频或系统语音');
       return;
     }
     const utterance = new SpeechSynthesisUtterance(selectedText);
     utterance.lang = locale;
     utterance.voice = voice;
     utterance.rate = 0.78;
-    utterance.onstart = () => setPronunciationStatus('正在播放' + accentName + '系统语音（慢速）');
-    utterance.onerror = () => setPronunciationStatus(accentName + '系统语音播放失败');
     window.speechSynthesis.speak(utterance);
   }
 
-  card.querySelectorAll('[data-voice]').forEach(button => {
-    button.addEventListener('click', () => { void playPronunciation(button); });
-  });
-  // The IPA-line speaker is an alias for the existing British pronunciation
-  // control, so both entry points share the exact same accent audio and player.
+  // The IPA-line speaker is the sole pronunciation entry point and uses
+  // the dictionary's British audio when available.
   $('.et-inline-pron').addEventListener('click', () => {
-    const britishButton = card.querySelector('[data-voice="en-GB"]');
-    if (britishButton) void playPronunciation(britishButton);
+    void playPronunciation('en-GB', britishAudioUrl);
   });
 
   // Retry after a failure: re-run the current selection in the current language
