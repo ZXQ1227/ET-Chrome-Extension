@@ -85,7 +85,6 @@
       </div>
       <div class="et-divider"></div>
       <div class="et-defs"></div>
-    </div>
     </div>`;
   shadow.appendChild(card);
 
@@ -515,7 +514,6 @@
   }
 
   async function playPronunciation(locale, audioUrl = '') {
-    const accentName = locale === 'en-GB' ? '英式' : '美式';
     if (activeAudio) { activeAudio.pause(); activeAudio = null; }
     if (window.speechSynthesis) window.speechSynthesis.cancel();
 
