@@ -12,7 +12,7 @@ ET is a minimal Chrome extension (Manifest V3): select text on any webpage, choo
 - **Language swap** — switch source and target languages with one click; the current selection is translated again.
 - **Remembered language pair** — ET saves the selected source and target languages locally. The default is English → Chinese.
 - **Dictionary mode** — for a single English word, show IPA and definitions when the dictionary service has an entry.
-- **British / American pronunciation** — read the original text using an available `en-GB` or `en-US` system/browser speech voice.
+- **British pronunciation** — English-source selections can use the dictionary's native British word audio and the browser's available `en-GB` voice for selected passages.
 - **Repeat lookups are free** — the last 400 translations are cached for 30 days, so re-selecting the same text doesn't hit the network again. If a request fails, the card says why (rate limited, timed out, unexpected response) and offers a retry.
 
 ## Install (from source)
@@ -21,7 +21,7 @@ ET is a minimal Chrome extension (Manifest V3): select text on any webpage, choo
 2. Open `chrome://extensions` in Chrome.
 3. Turn on **Developer mode**.
 4. Click **Load unpacked** and select the `ET-Chrome-Extension` folder.
-5. Open a webpage, select English text, and click the ET icon.
+5. Open a webpage, choose the source and target languages, select text, and click the ET icon.
 
 ## Privacy
 
@@ -60,7 +60,8 @@ Content scripts (`request-manager.js`, `on-device.js`, `pronunciation.js`, `cont
 - `on-device.js` — best-effort fallback through Chrome's built-in Translator API (Chrome 138+), limited to English-source pairs supported by the current implementation. It answers only when the network is rate limited or stalls, plus a one-minute cooldown after a 429. Bounded to 1.5s per attempt.
 - `background.js` — validates both source and target language codes and builds the network translation request from the selected language pair. Dictionary requests remain English-specific. Network attempts use a 4-second timeout and one retry on rate limiting / 5xx.
 - Renders all UI inside a Shadow DOM host (`#et-extension-host`) so page styles can't leak in.
-- `request-manager.js` — owns selection context and request identity; stale translation/dictionary responses are rejected.
+- `request-manager.js` — owns selection context, the full source/target language pair, and request identity; stale translation/dictionary responses are rejected.
+- Translation cache keys include source language, target language, and text hash, so opposite directions never share a result.
 - `translate()` — checks the local cache, asks the service worker, and falls back to the on-device model on rate limiting / timeout before mapping failures to messages with a retry button.
 - `lookupWord()` — asks the service worker for a Free Dictionary API entry, bounded by its own timeout.
 - Pronunciation — Web Speech Synthesis API.
