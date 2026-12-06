@@ -31,16 +31,23 @@
       return currentContext;
     }
 
-    function updateTargetLang(targetLang) {
+    function updateLanguagePair(sourceLang, targetLang) {
       if (!currentContext) return null;
       abortAll();
       detachedContext = null;
       currentContext = Object.freeze({
         ...currentContext,
         contextId: ++contextSequence,
+        sourceLang,
         targetLang
       });
       return currentContext;
+    }
+
+    // Compatibility alias for existing callers while the UI migrates to pairs.
+    function updateTargetLang(targetLang) {
+      if (!currentContext) return null;
+      return updateLanguagePair(currentContext.sourceLang, targetLang);
     }
 
     function begin(channel, context) {
@@ -95,6 +102,7 @@
 
     return {
       createSelection,
+      updateLanguagePair,
       updateTargetLang,
       getCurrent: () => currentContext,
       begin,
