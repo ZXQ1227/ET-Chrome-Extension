@@ -30,6 +30,12 @@
     .et-tool{border:0;background:transparent;color:#64748b;font-size:19px;cursor:pointer;padding:3px}
     .et-body{padding:22px 20px 18px;min-height:170px}
     .et-source{font-size:13px;color:#8993a6;margin-bottom:9px;white-space:pre-wrap;overflow-wrap:anywhere}
+    .et-source-pron{display:inline-flex;vertical-align:middle;align-items:center;justify-content:center;
+      width:23px;height:23px;margin-left:6px;padding:2px;border:0;border-radius:6px;background:transparent;
+      color:#e34b43;cursor:pointer;line-height:1}
+    .et-source-pron:hover{background:#fff0ef}
+    .et-source-pron svg{display:block;width:19px;height:19px}
+    .et-source-pron:focus-visible{outline:2px solid #7667f7;outline-offset:2px}
     .et-result{font-size:22px;line-height:1.45;color:#172033;white-space:pre-wrap;overflow-wrap:anywhere}
     .et-phonetic{display:flex;align-items:center;gap:7px;font-size:15px;color:#6558ed;font-style:italic;margin-top:8px;min-height:24px}
     .et-phonetic-text{min-width:0}
@@ -314,9 +320,16 @@
     place(card, cardX, openBelow ? anchor.bottom + 12 : anchor.top - 12 - maxHeight, width, maxHeight);
     popupState = 'open';
     card.style.display='block';
-    $('.et-source').textContent = selectedText.length > SOURCE_PREVIEW_CHARS
+    const sourcePreview = selectedText.length > SOURCE_PREVIEW_CHARS
       ? `${selectedText.slice(0, SOURCE_PREVIEW_CHARS)}…`
       : selectedText;
+    const sourceAudioButton = document.createElement('button');
+    sourceAudioButton.className = 'et-source-pron';
+    sourceAudioButton.type = 'button';
+    sourceAudioButton.setAttribute('aria-label', '播放英式发音');
+    sourceAudioButton.title = '播放英式发音';
+    sourceAudioButton.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>';
+    $('.et-source').replaceChildren(document.createTextNode(sourcePreview), sourceAudioButton);
     $('.et-result').innerHTML = '<span class="et-loading">Translating…</span>';
     $('.et-phonetic-text').textContent = '';
     $('.et-inline-pron').style.display = 'none';
@@ -541,6 +554,14 @@
     utterance.rate = 0.78;
     window.speechSynthesis.speak(utterance);
   }
+
+  // The source paragraph's trailing speaker shares the same British
+  // dictionary-audio / en-GB speech playback path as the former footer control.
+  $('.et-source').addEventListener('click', e => {
+    const button = e.target && e.target.closest ? e.target.closest('.et-source-pron') : null;
+    if (!button) return;
+    void playPronunciation('en-GB', britishAudioUrl);
+  });
 
   // The IPA-line speaker is the sole pronunciation entry point and uses
   // the dictionary's British audio when available.
