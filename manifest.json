@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "ET - English Translator",
-  "version": "0.1.4",
-  "description": "Select English text to translate, understand, and listen in British or American pronunciation.",
+  "version": "0.2.0",
+  "description": "Select text to translate between seven languages, with English dictionary and pronunciation support.",
   "permissions": [
     "storage"
   ],
