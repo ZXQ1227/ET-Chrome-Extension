@@ -63,11 +63,13 @@ test('all 42 distinct supported language pairs are accepted', async () => {
   for (const sourceLang of languages) {
     for (const targetLang of languages) {
       if (sourceLang === targetLang) continue;
-      let called = false;
-      const handler = loadHandler(() => { called = true; return Promise.resolve(response(GOOGLE_SHAPE)); });
+      let requestedUrl = '';
+      const handler = loadHandler(url => { requestedUrl = url; return Promise.resolve(response(GOOGLE_SHAPE)); });
       const result = await send(handler, { kind: 'translate', text: 'sample', sourceLang, targetLang });
       assert.equal(result.ok, true, `${sourceLang} -> ${targetLang}`);
-      assert.equal(called, true, `${sourceLang} -> ${targetLang} should call provider`);
+      const parsed = new URL(requestedUrl);
+      assert.equal(parsed.searchParams.get('sl'), sourceLang);
+      assert.equal(parsed.searchParams.get('tl'), targetLang);
     }
   }
 });
