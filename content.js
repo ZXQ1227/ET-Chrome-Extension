@@ -34,13 +34,13 @@
     .et-source-pron:hover{background:#fff0ef}
     .et-source-pron svg{display:block;width:19px;height:19px}
     .et-source-pron:focus-visible{outline:2px solid #7667f7;outline-offset:2px}
+    .et-word-line{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:12px;row-gap:2px}
     .et-result{font-size:22px;line-height:1.45;color:#172033;white-space:pre-wrap;overflow-wrap:anywhere}
-    .et-phonetic{display:flex;align-items:center;gap:7px;font-size:15px;color:#6558ed;font-style:italic;margin-top:8px;min-height:24px}
-    .et-phonetic-text{min-width:0}
-    .et-inline-pron{display:none;align-items:center;justify-content:center;flex:none;width:24px;height:24px;padding:2px;
-      border:0;border-radius:6px;background:transparent;color:#e34b43;cursor:pointer}
-    .et-inline-pron:hover{background:#fff0ef}
-    .et-inline-pron svg{width:19px;height:19px;display:block}
+    .et-word-line .et-result{order:2}
+    .et-phonetic{display:none;align-items:baseline;font-size:15px;color:#6558ed;font-style:italic;min-height:24px;order:1;flex:none}
+    .et-phonetic-text{min-width:0;cursor:pointer;outline:none}
+    .et-phonetic-text:hover{color:#5145e8}
+    .et-phonetic-text:focus-visible{outline:2px solid #7667f7;outline-offset:3px;border-radius:3px}
     .et-divider{border-top:1px dashed #d6deeb;margin:18px 0 12px}
     .et-defs{display:flex;flex-direction:column;gap:8px}
     .et-defrow{display:flex;gap:10px;align-items:flex-start;color:#64748b;font-size:14px}
@@ -80,12 +80,11 @@
     <div class="et-body">
       <div class="et-source"></div>
       <div class="et-note"></div>
-      <div class="et-result"><span class="et-loading">Translating…</span></div>
-      <div class="et-phonetic">
-        <span class="et-phonetic-text"></span>
-        <button class="et-inline-pron" type="button" data-inline-voice="en-GB" aria-label="播放英式发音" title="播放英式发音">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
-        </button>
+      <div class="et-word-line">
+        <div class="et-phonetic">
+          <span class="et-phonetic-text" role="button" tabindex="0" aria-label="播放英式发音" title="点击播放英式发音"></span>
+        </div>
+        <div class="et-result"><span class="et-loading">Translating…</span></div>
       </div>
       <div class="et-divider"></div>
       <div class="et-defs"></div>
@@ -331,7 +330,7 @@
     $('.et-result').innerHTML = '<span class="et-loading">Translating…</span>';
     britishAudioUrl = '';
     $('.et-phonetic-text').textContent = '';
-    $('.et-inline-pron').style.display = 'none';
+    $('.et-phonetic').style.display = 'none';
     britishAudioUrl = '';
     $('.et-defs').innerHTML = '';
     const context = currentContext;
@@ -433,7 +432,7 @@
       britishAudioUrl = britishPronunciation.audio || '';
       const britishIpa = britishPronunciation.ipa || entry.phonetic || '';
       $('.et-phonetic-text').textContent = britishIpa;
-      $('.et-inline-pron').style.display = britishIpa ? 'inline-flex' : 'none';
+      $('.et-phonetic').style.display = britishIpa ? 'flex' : 'none';
 
       const defs = [];
       for (const meaning of (entry.meanings || []).slice(0,3)) {
@@ -488,7 +487,7 @@
     $('.et-result').textContent = 'Translating…';
     britishAudioUrl = '';
     $('.et-phonetic-text').textContent = '';
-    $('.et-inline-pron').style.display = 'none';
+    $('.et-phonetic').style.display = 'none';
     $('.et-defs').innerHTML = '';
     const context = currentContext;
     const translationTask = translate(context);
@@ -560,7 +559,13 @@
     if (!button) return;
     void playPronunciation('en-GB', britishAudioUrl, selectedText);
   });
-  $('.et-inline-pron').addEventListener('click', () => {
+  const phoneticControl = $('.et-phonetic-text');
+  phoneticControl.addEventListener('click', () => {
+    void playPronunciation('en-GB', britishAudioUrl, selectedText);
+  });
+  phoneticControl.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
     void playPronunciation('en-GB', britishAudioUrl, selectedText);
   });
 
