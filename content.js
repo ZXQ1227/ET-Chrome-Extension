@@ -331,7 +331,6 @@
     britishAudioUrl = '';
     $('.et-phonetic-text').textContent = '';
     $('.et-phonetic').style.display = 'none';
-    britishAudioUrl = '';
     $('.et-defs').innerHTML = '';
     const context = currentContext;
     if (!context) return;
