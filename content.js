@@ -21,12 +21,16 @@
       color:#172033;border:1px solid #dce2ed;border-radius:16px;box-shadow:0 18px 60px #10182845;
       font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
       max-height:min(72vh,620px);overflow:auto;z-index:4}
-    .et-top{height:58px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid #dce2ed}
-    .et-logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#5847f5,#05a9d8);color:white;
+    .et-top{min-height:66px;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:1px solid #dce2ed}
+    .et-logo{width:34px;height:34px;flex:none;border-radius:10px;background:linear-gradient(135deg,#5847f5,#05a9d8);color:white;
       display:grid;place-items:center;font-weight:800;font-size:14px}
-    .et-lang{font-weight:650;color:#64748b;white-space:nowrap}
-    .et-select{height:36px;min-width:130px;flex:1;border:1px solid #c7d2fe;border-radius:10px;background:#f1f3ff;
-      color:#5145e8;font-weight:650;padding:0 10px;font-size:14px}
+    .et-select{height:36px;min-width:0;width:100%;flex:1;border:1px solid #c7d2fe;border-radius:10px;background:#f1f3ff;
+      color:#5145e8;font-weight:650;padding:0 7px;font-size:12px}
+    .et-swap{width:26px;height:30px;flex:none;border:0;border-radius:8px;background:transparent;color:#6558ed;
+      display:grid;place-items:center;font-size:19px;cursor:pointer}
+    .et-swap:hover{background:#eeedff}
+    .et-swap:focus-visible{outline:2px solid #7667f7;outline-offset:2px}
+    .et-top .et-tool{flex:none;padding:2px;width:23px}
     .et-tool{border:0;background:transparent;color:#64748b;font-size:19px;cursor:pointer;padding:3px}
     .et-body{padding:22px 20px 18px;min-height:170px}
     .et-source{font-size:13px;color:#8993a6;margin-bottom:9px;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -52,7 +56,8 @@
       padding:3px 11px;font-size:12px;font-weight:650;cursor:pointer;font-family:inherit;vertical-align:middle}
     .et-retry:hover{background:#e6e9ff;border-color:#a5b4fc}
     .et-card button:focus-visible,.et-card select:focus-visible,.et-icon:focus-visible{outline:2px solid #7667f7;outline-offset:2px}
-    @media(max-width:480px){.et-card{width:calc(100vw - 20px)}.et-top{gap:7px;padding:0 10px}.et-select{min-width:95px}.et-body{padding:17px 15px}}
+    @media(max-width:380px){.et-top{gap:4px;padding:0 7px}.et-logo{width:30px;height:30px}.et-select{font-size:11px;padding:0 4px}.et-swap{width:22px}.et-top .et-tool{width:20px}}
+    @media(max-width:480px){.et-card{width:calc(100vw - 20px)}.et-body{padding:17px 15px}}
   `;
   shadow.appendChild(style);
 
@@ -68,11 +73,16 @@
   card.innerHTML = `
     <div class="et-top">
       <div class="et-logo">ET</div>
-      <span class="et-lang">EN</span>
-      <select class="et-select" aria-label="Translation language">
-        <option value="zh-CN">Chinese</option><option value="ja">Japanese</option>
-        <option value="ko">Korean</option><option value="fr">French</option>
-        <option value="de">German</option><option value="es">Spanish</option>
+      <select class="et-select et-source-select" aria-label="Source language">
+        <option value="en">English</option><option value="zh-CN">Chinese</option>
+        <option value="ja">Japanese</option><option value="ko">Korean</option>
+        <option value="fr">French</option><option value="de">German</option><option value="es">Spanish</option>
+      </select>
+      <button class="et-swap" type="button" aria-label="Swap source and target languages" title="Swap languages">⇄</button>
+      <select class="et-select et-target-select" aria-label="Target language">
+        <option value="en">English</option><option value="zh-CN">Chinese</option>
+        <option value="ja">Japanese</option><option value="ko">Korean</option>
+        <option value="fr">French</option><option value="de">German</option><option value="es">Spanish</option>
       </select>
       <button class="et-tool" data-action="pin" title="Keep popup open" aria-label="Pin" aria-pressed="false">📌</button>
       <button class="et-tool" data-action="close" title="Close" aria-label="Close">×</button>
@@ -96,7 +106,37 @@
   let selectionRect = null;
   let pinned = false;
   let popupState = 'closed';
+  let sourceLang = 'en';
   let targetLang = 'zh-CN';
+  const LANGUAGE_PAIR_KEY = 'et.languagePair';
+  const SUPPORTED_LANGUAGES = new Set(['en', 'zh-CN', 'ja', 'ko', 'fr', 'de', 'es']);
+  const sourceSelect = $('.et-source-select');
+  const targetSelect = $('.et-target-select');
+  const syncLanguageControls = () => {
+    sourceSelect.value = sourceLang;
+    targetSelect.value = targetLang;
+  };
+  const languageSettingsReady = (async () => {
+    try {
+      const stored = await chrome.storage.local.get(LANGUAGE_PAIR_KEY);
+      const pair = stored && stored[LANGUAGE_PAIR_KEY];
+      if (pair && SUPPORTED_LANGUAGES.has(pair.sourceLanguage) &&
+          SUPPORTED_LANGUAGES.has(pair.targetLanguage) && pair.sourceLanguage !== pair.targetLanguage) {
+        sourceLang = pair.sourceLanguage;
+        targetLang = pair.targetLanguage;
+      }
+    } catch (_) {
+      // Defaults remain usable when extension storage is temporarily unavailable.
+    }
+    syncLanguageControls();
+  })();
+  function persistLanguagePair() {
+    try {
+      void chrome.storage.local.set({
+        [LANGUAGE_PAIR_KEY]: { sourceLanguage: sourceLang, targetLanguage: targetLang }
+      });
+    } catch (_) {}
+  }
   const requestManager = window.ETRequestManager.createRequestManager();
   const onDevice = window.ETOnDevice ? window.ETOnDevice.createOnDevice() : null;
   let currentContext = null;
@@ -258,7 +298,7 @@
     // that limit is accepted and truncated for the request with a visible note.
     if (txt.length > MAX_SELECTION_CHARS) { closePopup(false); return; }
     selectedText = txt;
-    currentContext = requestManager.createSelection(txt, 'en', targetLang);
+    currentContext = requestManager.createSelection(txt, sourceLang, targetLang);
     const range = sel.getRangeAt(0);
     selectionRect = range.getBoundingClientRect();
     // getClientRects() gives one rect per visual line; the last one is where
@@ -302,6 +342,12 @@
 
   icon.addEventListener('click', async () => {
     if (!selectedText) return;
+    await languageSettingsReady;
+    if (!selectedText) return;
+    const activeContext = requestManager.getCurrent();
+    if (activeContext && (activeContext.sourceLang !== sourceLang || activeContext.targetLang !== targetLang)) {
+      currentContext = requestManager.updateLanguagePair(sourceLang, targetLang);
+    }
     icon.style.display='none';
     const anchor = selectionRect || {left:innerWidth/2, bottom:innerHeight/2, top:innerHeight/2};
     const width = Math.min(430, innerWidth - 20);
@@ -320,13 +366,17 @@
     const sourcePreview = selectedText.length > SOURCE_PREVIEW_CHARS
       ? `${selectedText.slice(0, SOURCE_PREVIEW_CHARS)}…`
       : selectedText;
-    const sourceAudioButton = document.createElement('button');
-    sourceAudioButton.className = 'et-source-pron';
-    sourceAudioButton.type = 'button';
-    sourceAudioButton.setAttribute('aria-label', '播放英式发音');
-    sourceAudioButton.title = '播放英式发音';
-    sourceAudioButton.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>';
-    $('.et-source').replaceChildren(document.createTextNode(sourcePreview), sourceAudioButton);
+    const sourceNodes = [document.createTextNode(sourcePreview)];
+    if (sourceLang === 'en') {
+      const sourceAudioButton = document.createElement('button');
+      sourceAudioButton.className = 'et-source-pron';
+      sourceAudioButton.type = 'button';
+      sourceAudioButton.setAttribute('aria-label', '播放英式发音');
+      sourceAudioButton.title = '播放英式发音';
+      sourceAudioButton.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>';
+      sourceNodes.push(sourceAudioButton);
+    }
+    $('.et-source').replaceChildren(...sourceNodes);
     $('.et-result').innerHTML = '<span class="et-loading">Translating…</span>';
     britishAudioUrl = '';
     $('.et-phonetic-text').textContent = '';
@@ -335,7 +385,7 @@
     const context = currentContext;
     if (!context) return;
     const translationTask = translate(context);
-    if (isDictionaryCandidate(context.selectedText)) lookupWord(context);
+    if (context.sourceLang === 'en' && isDictionaryCandidate(context.selectedText)) lookupWord(context);
     await translationTask;
   });
 
@@ -363,7 +413,7 @@
       // stalls, and during the cooldown a 429 starts, so a throttled IP stops
       // costing every request a failed round-trip first.
       const translateLocally = async () => {
-        const value = onDevice ? await onDevice.translate(query, lang) : null;
+        const value = onDevice && sourceLang === 'en' ? await onDevice.translate(query, lang) : null;
         if (!requestManager.isCurrent(request)) return 'stale';
         if (!value) return 'miss';
         void cacheSet(key, value);
@@ -382,7 +432,7 @@
       let response;
       try {
         response = await raceAbort(
-          chrome.runtime.sendMessage({ kind: 'translate', text: query, lang }),
+          chrome.runtime.sendMessage({ kind: 'translate', text: query, sourceLang, targetLang: lang }),
           request.controller.signal
         );
       } finally {
@@ -450,7 +500,8 @@
             chrome.runtime.sendMessage({
               kind: 'translate',
               text: definition.definition.slice(0, MAX_QUERY_CHARS),
-              lang: context.targetLang
+              sourceLang: 'en',
+              targetLang: context.targetLang
             }),
             request.controller.signal
           );
@@ -478,10 +529,18 @@
     return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   }
 
-  $('.et-select').addEventListener('change', async e => {
-    targetLang = e.target.value;
+  async function applyLanguagePair(nextSourceLang, nextTargetLang) {
+    if (!SUPPORTED_LANGUAGES.has(nextSourceLang) || !SUPPORTED_LANGUAGES.has(nextTargetLang) ||
+        nextSourceLang === nextTargetLang) {
+      syncLanguageControls();
+      return;
+    }
+    sourceLang = nextSourceLang;
+    targetLang = nextTargetLang;
+    syncLanguageControls();
+    persistLanguagePair();
     if (!selectedText) return;
-    currentContext = requestManager.updateTargetLang(targetLang);
+    currentContext = requestManager.updateLanguagePair(sourceLang, targetLang);
     if (!currentContext) return;
     $('.et-result').textContent = 'Translating…';
     britishAudioUrl = '';
@@ -490,8 +549,18 @@
     $('.et-defs').innerHTML = '';
     const context = currentContext;
     const translationTask = translate(context);
-    if (isDictionaryCandidate(context.selectedText)) lookupWord(context);
+    if (context.sourceLang === 'en' && isDictionaryCandidate(context.selectedText)) lookupWord(context);
     await translationTask;
+  }
+
+  sourceSelect.addEventListener('change', () => {
+    void applyLanguagePair(sourceSelect.value, targetLang);
+  });
+  targetSelect.addEventListener('change', () => {
+    void applyLanguagePair(sourceLang, targetSelect.value);
+  });
+  $('.et-swap').addEventListener('click', () => {
+    void applyLanguagePair(targetLang, sourceLang);
   });
   card.querySelector('[data-action="close"]').addEventListener('click', () => closePopup(true));
   card.querySelector('[data-action="pin"]').addEventListener('click', e => {
