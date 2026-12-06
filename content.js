@@ -31,7 +31,12 @@
     .et-body{padding:22px 20px 18px;min-height:170px}
     .et-source{font-size:13px;color:#8993a6;margin-bottom:9px;white-space:pre-wrap;overflow-wrap:anywhere}
     .et-result{font-size:22px;line-height:1.45;color:#172033;white-space:pre-wrap;overflow-wrap:anywhere}
-    .et-phonetic{font-size:15px;color:#6558ed;font-style:italic;margin-top:8px}
+    .et-phonetic{display:flex;align-items:center;gap:7px;font-size:15px;color:#6558ed;font-style:italic;margin-top:8px;min-height:24px}
+    .et-phonetic-text{min-width:0}
+    .et-inline-pron{display:none;align-items:center;justify-content:center;flex:none;width:24px;height:24px;padding:2px;
+      border:0;border-radius:6px;background:transparent;color:#e34b43;cursor:pointer}
+    .et-inline-pron:hover{background:#fff0ef}
+    .et-inline-pron svg{width:19px;height:19px;display:block}
     .et-divider{border-top:1px dashed #d6deeb;margin:18px 0 12px}
     .et-defs{display:flex;flex-direction:column;gap:8px}
     .et-defrow{display:flex;gap:10px;align-items:flex-start;color:#64748b;font-size:14px}
@@ -86,7 +91,12 @@
       <div class="et-source"></div>
       <div class="et-note"></div>
       <div class="et-result"><span class="et-loading">Translating…</span></div>
-      <div class="et-phonetic"></div>
+      <div class="et-phonetic">
+        <span class="et-phonetic-text"></span>
+        <button class="et-inline-pron" type="button" data-inline-voice="en-GB" aria-label="播放英式发音" title="播放英式发音">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
+        </button>
+      </div>
       <div class="et-divider"></div>
       <div class="et-defs"></div>
     </div>
@@ -128,7 +138,7 @@
   const CACHE_TTL = 30 * 24 * 60 * 60 * 1000;
   const CACHE_PRUNE_EVERY = 25;
   const MESSAGE_TIMEOUT = 12000;
-  const DICTIONARY_TIMEOUT = 6000;
+  const DICTIONARY_TIMEOUT = 10000;
   // After one 429 the public endpoint is throttled for a while. Skipping it for
   // a minute keeps the on-device model in charge instead of re-failing each time.
   const REMOTE_COOLDOWN = 60000;
@@ -335,7 +345,8 @@
       ? `${selectedText.slice(0, SOURCE_PREVIEW_CHARS)}…`
       : selectedText;
     $('.et-result').innerHTML = '<span class="et-loading">Translating…</span>';
-    $('.et-phonetic').textContent = '';
+    $('.et-phonetic-text').textContent = '';
+    $('.et-inline-pron').style.display = 'none';
     $('[data-ipa="en-GB"]').textContent = '/ — /';
     $('[data-ipa="en-US"]').textContent = '/ — /';
     $('.et-defs').innerHTML = '';
@@ -444,14 +455,43 @@
         button.dataset.audioUrl = pronunciation.audio;
         $('[data-ipa="' + locale + '"]').textContent = pronunciation.ipa || '音标暂不可用';
       }
-      const phonetic = entry.phonetic || '';
-      if (phonetic) $('.et-phonetic').textContent = phonetic;
+      const britishIpa = pronunciations['en-GB'].ipa || entry.phonetic || '';
+      $('.et-phonetic-text').textContent = britishIpa;
+      $('.et-inline-pron').style.display = britishIpa ? 'inline-flex' : 'none';
+
       const defs = [];
       for (const meaning of (entry.meanings || []).slice(0,3)) {
         const definition = meaning.definitions?.[0]?.definition;
         if (definition) defs.push({pos:meaning.partOfSpeech || 'Meaning', definition});
       }
-      $('.et-defs').innerHTML = defs.map(d => `<div class="et-defrow"><span class="et-pos">${escapeHtml(d.pos)}</span><span>${escapeHtml(d.definition)}</span></div>`).join('');
+      $('.et-defs').innerHTML = defs.map((d, index) =>
+        `<div class="et-defrow"><span class="et-pos">${escapeHtml(d.pos)}</span><span class="et-definition" data-definition-index="${index}">翻译中…</span></div>`
+      ).join('');
+
+      // Dictionary definitions are English source text. Translate them into
+      // the currently selected target language before showing them to readers.
+      await Promise.all(defs.map(async (definition, index) => {
+        try {
+          const translated = await raceAbort(
+            chrome.runtime.sendMessage({
+              kind: 'translate',
+              text: definition.definition.slice(0, MAX_QUERY_CHARS),
+              lang: context.targetLang
+            }),
+            request.controller.signal
+          );
+          if (!requestManager.isVisible(request)) return;
+          const target = card.querySelector('[data-definition-index="' + index + '"]');
+          if (!target) return;
+          target.textContent = translated && translated.ok && translated.text
+            ? translated.text
+            : '释义翻译暂不可用';
+        } catch (_) {
+          if (!requestManager.isVisible(request)) return;
+          const target = card.querySelector('[data-definition-index="' + index + '"]');
+          if (target) target.textContent = '释义翻译暂不可用';
+        }
+      }));
     } catch (_) {
       // Dictionary is optional; a failed lookup must not affect translation.
     } finally {
@@ -470,7 +510,8 @@
     currentContext = requestManager.updateTargetLang(targetLang);
     if (!currentContext) return;
     $('.et-result').textContent = 'Translating…';
-    $('.et-phonetic').textContent = '';
+    $('.et-phonetic-text').textContent = '';
+    $('.et-inline-pron').style.display = 'none';
     $('[data-ipa="en-GB"]').textContent = '/ — /';
     $('[data-ipa="en-US"]').textContent = '/ — /';
     $('.et-defs').innerHTML = '';
@@ -553,6 +594,12 @@
 
   card.querySelectorAll('[data-voice]').forEach(button => {
     button.addEventListener('click', () => { void playPronunciation(button); });
+  });
+  // The IPA-line speaker is an alias for the existing British pronunciation
+  // control, so both entry points share the exact same accent audio and player.
+  $('.et-inline-pron').addEventListener('click', () => {
+    const britishButton = card.querySelector('[data-voice="en-GB"]');
+    if (britishButton) void playPronunciation(britishButton);
   });
 
   // Retry after a failure: re-run the current selection in the current language
