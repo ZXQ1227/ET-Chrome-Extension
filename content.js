@@ -136,7 +136,7 @@
     try {
       void chrome.storage.local.set({
         [LANGUAGE_PAIR_KEY]: { sourceLanguage: sourceLang, targetLanguage: targetLang }
-      });
+      }).catch(() => {});
     } catch (_) {}
   }
   const requestManager = window.ETRequestManager.createRequestManager();
