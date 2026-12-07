@@ -1,91 +1,141 @@
 {
-  "iconTitle": {
-    "message": "翻译选中文本"
-  },
-  "iconAriaLabel": {
-    "message": "翻译选中文本"
-  },
-  "sourceLangLabel": {
-    "message": "源语言"
-  },
-  "targetLangLabel": {
-    "message": "目标语言"
-  },
-  "swapAriaLabel": {
-    "message": "交换源语言与目标语言"
-  },
-  "swapTitle": {
-    "message": "互换语言"
-  },
-  "pinTitle": {
-    "message": "固定弹窗"
-  },
-  "unpinTitle": {
-    "message": "取消固定"
-  },
-  "pinAriaLabel": {
-    "message": "固定"
-  },
-  "closeLabel": {
-    "message": "关闭"
-  },
-  "playBritishAudio": {
-    "message": "播放英式发音"
-  },
-  "clickToPlayBritishAudio": {
-    "message": "点击播放英式发音"
-  },
-  "translating": {
-    "message": "翻译中…"
-  },
+  "iconTitle": { "message": "翻译选中文本" },
+  "iconAriaLabel": { "message": "翻译选中文本" },
+  "sourceLangLabel": { "message": "源语言" },
+  "targetLangLabel": { "message": "目标语言" },
+  "swapAriaLabel": { "message": "交换源语言与目标语言" },
+  "swapTitle": { "message": "互换语言" },
+  "collectTitle": { "message": "收藏到笔记" },
+  "collectedTitle": { "message": "已收藏（点击取消收藏）" },
+  "savedToNotes": { "message": "已收藏到笔记" },
+  "removedFromNotes": { "message": "已取消收藏" },
+  "openNotes": { "message": "查看笔记" },
+  "pinTitle": { "message": "固定弹窗" },
+  "unpinTitle": { "message": "取消固定" },
+  "pinAriaLabel": { "message": "固定" },
+  "closeLabel": { "message": "关闭" },
+  "playBritishAudio": { "message": "播放英式发音" },
+  "clickToPlayBritishAudio": { "message": "点击播放英式发音" },
+  "translating": { "message": "翻译中…" },
   "truncatedNote": {
     "message": "仅翻译前 $COUNT$ 个字符。",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "retry": { "message": "重试" },
+  "definitionUnavailable": { "message": "释义翻译暂不可用" },
+  "errorRate": { "message": "翻译服务请求过于频繁，请一分钟后重试。" },
+  "errorTimeout": { "message": "翻译超时，请重试或选择更短的文本。" },
+  "errorShape": { "message": "翻译服务返回了异常格式的数据。" },
+  "errorEmpty": { "message": "翻译服务未返回有效译文。" },
+  "errorNetwork": { "message": "翻译失败，请检查网络连接后重试。" },
+  "langEn": { "message": "英语" },
+  "langZhCN": { "message": "中文" },
+  "langJa": { "message": "日语" },
+  "langKo": { "message": "韩语" },
+  "langFr": { "message": "法语" },
+  "langDe": { "message": "德语" },
+  "langEs": { "message": "西班牙语" },
+  "popupTitle": { "message": "ET 收藏笔记" },
+  "popupSubtitle": { "message": "划词 · 翻译 · 收藏" },
+  "statTotal": { "message": "已收藏笔记" },
+  "statPending": { "message": "待同步至 Sayden" },
+  "recentSaves": { "message": "最近收藏" },
+  "openNotesHub": { "message": "打开收藏笔记并同步至 Sayden" },
+  "saydenSettings": { "message": "Sayden 本机连接设置" },
+  "popupEmpty": { "message": "暂无收藏。在任意网页划词后点击翻译卡片顶部的 ☆ 即可收藏。" },
+  "loadNotesFailed": { "message": "加载收藏笔记失败。" },
+  "statusSynced": { "message": "已同步" },
+  "statusSyncedToSayden": { "message": "已同步至 Sayden" },
+  "statusUnsynced": { "message": "未同步" },
+  "statusFailed": { "message": "同步失败" },
+  "notesPageDocumentTitle": { "message": "ET 收藏笔记 — 同步至 Sayden" },
+  "notesPageTitle": { "message": "ET 收藏笔记" },
+  "notesPageSubtitle": { "message": "网页划词收藏、本地快速检索，并支持多选一键同步至 Sayden 多词组课。" },
+  "searchPlaceholder": { "message": "搜索单词、句子、译文、语境、批注或来源…" },
+  "filterKindAll": { "message": "全部类型" },
+  "filterKindWord": { "message": "单词 / 短语" },
+  "filterKindSentence": { "message": "句子" },
+  "filterLangAll": { "message": "全部语言" },
+  "filterLangEnRelated": { "message": "英语相关（适配 Sayden）" },
+  "filterSyncAll": { "message": "全部同步状态" },
+  "selectAll": { "message": "全选" },
+  "selectedCount": {
+    "message": "（已选 $COUNT$ 条）",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "syncSelected": { "message": "同步选中至 Sayden" },
+  "syncSelectedWithCount": {
+    "message": "同步选中至 Sayden ($COUNT$)",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "exportSaydenJson": { "message": "导出 .sayden-et.json" },
+  "deleteSelected": { "message": "删除选中" },
+  "importNow": { "message": "一键导入" },
+  "saydenModalTitle": { "message": "Sayden 本机连接设置" },
+  "saydenModalDesc": { "message": "将 ET 连接到本机运行的 Sayden 言港桌面应用（127.0.0.1），一键推送多选词句进行多词组课。" },
+  "labelHost": { "message": "本机地址" },
+  "labelPort": { "message": "端口" },
+  "labelToken": { "message": "Sayden 配对码（Pairing Token）" },
+  "tokenPlaceholder": { "message": "粘贴来自 Sayden 设置 → 浏览器插件同步 的配对码" },
+  "labelCaptureContext": { "message": "收藏时自动采集所在原句上下文" },
+  "labelCaptureUrl": { "message": "收藏时自动记录来源网页链接" },
+  "authorizeAndTest": { "message": "授权并测试连接" },
+  "saveSettings": { "message": "保存设置" },
+  "saydenNotConfigured": { "message": "连接 Sayden" },
+  "saydenNeedAuth": { "message": "Sayden（待授权）" },
+  "saydenConnected": {
+    "message": "Sayden 已连接 $VER$",
+    "placeholders": { "ver": { "content": "$1" } }
+  },
+  "saydenOffline": { "message": "Sayden 未启动" },
+  "saydenErrMissingToken": { "message": "请先在「Sayden 本机连接设置」中填写配对码。" },
+  "saydenErrAuth": { "message": "Sayden 拒绝了配对码（401），请在 Sayden 设置中核对或重新生成配对码。" },
+  "saydenErrOffline": { "message": "未检测到本机运行的 Sayden，请先打开 Sayden 并开启浏览器同步，或点击导出 .sayden-et.json 手动导入。" },
+  "saydenErrTimeout": { "message": "连接本机 Sayden 超时，请稍后重试。" },
+  "saydenErrPermission": { "message": "未获得本机访问授权，请允许 http://127.0.0.1/* 以直接同步至 Sayden。" },
+  "saydenErrInvalidConfig": { "message": "本机地址或端口非法，仅允许 127.0.0.1 / localhost（端口 1024–65535）。" },
+  "saydenErrGeneric": { "message": "同步至 Sayden 失败，可重试或导出 .sayden-et.json 手动导入。" },
+  "saydenTestOk": {
+    "message": "已成功连接 Sayden $VER$（协议 v$PROTO$）。",
     "placeholders": {
-      "count": {
-        "content": "$1"
-      }
+      "ver": { "content": "$1" },
+      "proto": { "content": "$2" }
     }
   },
-  "retry": {
-    "message": "重试"
+  "settingsSaved": { "message": "Sayden 连接设置已保存。" },
+  "emptyNotesTitle": { "message": "暂无符合条件的收藏笔记" },
+  "emptyNotesDesc": { "message": "在任意网页划词展开 ET 翻译卡片，点击右上角 ☆ 即可收藏至此。" },
+  "kindWord": { "message": "单词" },
+  "kindSentence": { "message": "句子" },
+  "syncOne": { "message": "同步" },
+  "deleteOne": { "message": "删除" },
+  "memoPlaceholder": { "message": "补充个人批注或使用场景…" },
+  "legacyBannerText": {
+    "message": "检测到旧版 ET 保留的 $COUNT$ 条历史生词，是否无损导入到当前笔记库？",
+    "placeholders": { "count": { "content": "$1" } }
   },
-  "definitionUnavailable": {
-    "message": "释义翻译暂不可用"
+  "legacyImportDone": {
+    "message": "已导入 $IMPORTED$ 条历史生词（跳过 $SKIPPED$ 条重复或空项）。",
+    "placeholders": {
+      "imported": { "content": "$1" },
+      "skipped": { "content": "$2" }
+    }
   },
-  "errorRate": {
-    "message": "翻译服务请求过于频繁，请一分钟后重试。"
+  "syncSuccessSummary": {
+    "message": "已同步 $SYNCED$ 条至 Sayden（跳过 $SKIPPED$ 条，失败 $FAILED$ 条）。",
+    "placeholders": {
+      "synced": { "content": "$1" },
+      "skipped": { "content": "$2" },
+      "failed": { "content": "$3" }
+    }
   },
-  "errorTimeout": {
-    "message": "翻译超时，请重试或选择更短的文本。"
+  "nothingToExport": { "message": "当前没有可导出的笔记。" },
+  "exportSuccess": {
+    "message": "已导出 $COUNT$ 条笔记为 .sayden-et.json，可在 Sayden 中导入。",
+    "placeholders": { "count": { "content": "$1" } }
   },
-  "errorShape": {
-    "message": "翻译服务返回了异常格式的数据。"
-  },
-  "errorEmpty": {
-    "message": "翻译服务未返回有效译文。"
-  },
-  "errorNetwork": {
-    "message": "翻译失败，请检查网络连接后重试。"
-  },
-  "langEn": {
-    "message": "英语"
-  },
-  "langZhCN": {
-    "message": "中文"
-  },
-  "langJa": {
-    "message": "日语"
-  },
-  "langKo": {
-    "message": "韩语"
-  },
-  "langFr": {
-    "message": "法语"
-  },
-  "langDe": {
-    "message": "德语"
-  },
-  "langEs": {
-    "message": "西班牙语"
+  "confirmDeleteMany": {
+    "message": "确定要删除选中的 $COUNT$ 条收藏笔记吗？",
+    "placeholders": { "count": { "content": "$1" } }
   }
 }

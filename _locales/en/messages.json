@@ -1,91 +1,141 @@
 {
-  "iconTitle": {
-    "message": "Translate selection"
-  },
-  "iconAriaLabel": {
-    "message": "Translate selected text"
-  },
-  "sourceLangLabel": {
-    "message": "Source language"
-  },
-  "targetLangLabel": {
-    "message": "Target language"
-  },
-  "swapAriaLabel": {
-    "message": "Swap source and target languages"
-  },
-  "swapTitle": {
-    "message": "Swap languages"
-  },
-  "pinTitle": {
-    "message": "Keep popup open"
-  },
-  "unpinTitle": {
-    "message": "Unpin popup"
-  },
-  "pinAriaLabel": {
-    "message": "Pin"
-  },
-  "closeLabel": {
-    "message": "Close"
-  },
-  "playBritishAudio": {
-    "message": "Play British pronunciation"
-  },
-  "clickToPlayBritishAudio": {
-    "message": "Click to play British pronunciation"
-  },
-  "translating": {
-    "message": "Translating…"
-  },
+  "iconTitle": { "message": "Translate selection" },
+  "iconAriaLabel": { "message": "Translate selected text" },
+  "sourceLangLabel": { "message": "Source language" },
+  "targetLangLabel": { "message": "Target language" },
+  "swapAriaLabel": { "message": "Swap source and target languages" },
+  "swapTitle": { "message": "Swap languages" },
+  "collectTitle": { "message": "Save to notes" },
+  "collectedTitle": { "message": "Saved to notes (click to remove)" },
+  "savedToNotes": { "message": "Saved to notes" },
+  "removedFromNotes": { "message": "Removed from notes" },
+  "openNotes": { "message": "Open notes" },
+  "pinTitle": { "message": "Keep popup open" },
+  "unpinTitle": { "message": "Unpin popup" },
+  "pinAriaLabel": { "message": "Pin" },
+  "closeLabel": { "message": "Close" },
+  "playBritishAudio": { "message": "Play British pronunciation" },
+  "clickToPlayBritishAudio": { "message": "Click to play British pronunciation" },
+  "translating": { "message": "Translating…" },
   "truncatedNote": {
     "message": "Showing the first $COUNT$ characters.",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "retry": { "message": "Retry" },
+  "definitionUnavailable": { "message": "Definition translation unavailable" },
+  "errorRate": { "message": "The translation service is rate limiting requests. Try again in a minute." },
+  "errorTimeout": { "message": "Translation timed out. Try again, or select a shorter passage." },
+  "errorShape": { "message": "The translation service returned an unexpected response." },
+  "errorEmpty": { "message": "The translation service returned an empty result." },
+  "errorNetwork": { "message": "Translation failed. Check your connection and try again." },
+  "langEn": { "message": "English" },
+  "langZhCN": { "message": "Chinese" },
+  "langJa": { "message": "Japanese" },
+  "langKo": { "message": "Korean" },
+  "langFr": { "message": "French" },
+  "langDe": { "message": "German" },
+  "langEs": { "message": "Spanish" },
+  "popupTitle": { "message": "ET Notes" },
+  "popupSubtitle": { "message": "Select · Translate · Collect" },
+  "statTotal": { "message": "Saved notes" },
+  "statPending": { "message": "Pending Sayden sync" },
+  "recentSaves": { "message": "Recent saves" },
+  "openNotesHub": { "message": "Open Notes & Sync to Sayden" },
+  "saydenSettings": { "message": "Sayden Connection Settings" },
+  "popupEmpty": { "message": "No notes yet. Select text on any webpage and click ☆ on the ET card." },
+  "loadNotesFailed": { "message": "Unable to load saved notes." },
+  "statusSynced": { "message": "Synced" },
+  "statusSyncedToSayden": { "message": "Synced to Sayden" },
+  "statusUnsynced": { "message": "Unsynced" },
+  "statusFailed": { "message": "Sync failed" },
+  "notesPageDocumentTitle": { "message": "ET Notes — Sync to Sayden" },
+  "notesPageTitle": { "message": "ET Notes" },
+  "notesPageSubtitle": { "message": "Collect from any webpage, search locally, and multi-select sync to Sayden." },
+  "searchPlaceholder": { "message": "Search words, sentences, translations, context, notes…" },
+  "filterKindAll": { "message": "All types" },
+  "filterKindWord": { "message": "Words" },
+  "filterKindSentence": { "message": "Sentences" },
+  "filterLangAll": { "message": "All languages" },
+  "filterLangEnRelated": { "message": "English-related (Sayden)" },
+  "filterSyncAll": { "message": "All sync states" },
+  "selectAll": { "message": "Select all" },
+  "selectedCount": {
+    "message": "($COUNT$ selected)",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "syncSelected": { "message": "Sync Selected to Sayden" },
+  "syncSelectedWithCount": {
+    "message": "Sync Selected to Sayden ($COUNT$)",
+    "placeholders": { "count": { "content": "$1" } }
+  },
+  "exportSaydenJson": { "message": "Export .sayden-et.json" },
+  "deleteSelected": { "message": "Delete" },
+  "importNow": { "message": "Import now" },
+  "saydenModalTitle": { "message": "Sayden Local Connection" },
+  "saydenModalDesc": { "message": "Connect ET to your local Sayden desktop app (127.0.0.1) to push selected notes for multi-word course creation." },
+  "labelHost": { "message": "Local host" },
+  "labelPort": { "message": "Port" },
+  "labelToken": { "message": "Sayden Pairing Token" },
+  "tokenPlaceholder": { "message": "Paste token from Sayden Settings → Browser Sync" },
+  "labelCaptureContext": { "message": "Capture surrounding context sentence when saving" },
+  "labelCaptureUrl": { "message": "Capture source webpage URL when saving" },
+  "authorizeAndTest": { "message": "Authorize & Test Connection" },
+  "saveSettings": { "message": "Save Settings" },
+  "saydenNotConfigured": { "message": "Connect Sayden" },
+  "saydenNeedAuth": { "message": "Sayden (Authorize)" },
+  "saydenConnected": {
+    "message": "Sayden Connected $VER$",
+    "placeholders": { "ver": { "content": "$1" } }
+  },
+  "saydenOffline": { "message": "Sayden Offline" },
+  "saydenErrMissingToken": { "message": "Please configure your Sayden Pairing Token in Sayden Connection Settings first." },
+  "saydenErrAuth": { "message": "Sayden rejected the Pairing Token (401). Check or regenerate it in Sayden Settings." },
+  "saydenErrOffline": { "message": "Could not reach local Sayden. Open Sayden with Browser Sync enabled, or export .sayden-et.json." },
+  "saydenErrTimeout": { "message": "Connection to local Sayden timed out. Please try again." },
+  "saydenErrPermission": { "message": "Localhost permission was not granted. Allow http://127.0.0.1/* to sync directly." },
+  "saydenErrInvalidConfig": { "message": "Invalid Sayden host or port. Only 127.0.0.1 / localhost (1024–65535) are allowed." },
+  "saydenErrGeneric": { "message": "Sync to Sayden failed. Retry or export .sayden-et.json for manual import." },
+  "saydenTestOk": {
+    "message": "Connected to Sayden $VER$ (protocol v$PROTO$).",
     "placeholders": {
-      "count": {
-        "content": "$1"
-      }
+      "ver": { "content": "$1" },
+      "proto": { "content": "$2" }
     }
   },
-  "retry": {
-    "message": "Retry"
+  "settingsSaved": { "message": "Sayden connection settings saved." },
+  "emptyNotesTitle": { "message": "No saved notes found" },
+  "emptyNotesDesc": { "message": "Select text on any webpage, open the ET card, and click ☆ to collect it here." },
+  "kindWord": { "message": "Word" },
+  "kindSentence": { "message": "Sentence" },
+  "syncOne": { "message": "Sync" },
+  "deleteOne": { "message": "Delete" },
+  "memoPlaceholder": { "message": "Add a personal note…" },
+  "legacyBannerText": {
+    "message": "Found $COUNT$ legacy saved words from earlier ET versions.",
+    "placeholders": { "count": { "content": "$1" } }
   },
-  "definitionUnavailable": {
-    "message": "Definition translation unavailable"
+  "legacyImportDone": {
+    "message": "Imported $IMPORTED$ legacy word(s) ($SKIPPED$ skipped).",
+    "placeholders": {
+      "imported": { "content": "$1" },
+      "skipped": { "content": "$2" }
+    }
   },
-  "errorRate": {
-    "message": "The translation service is rate limiting requests. Try again in a minute."
+  "syncSuccessSummary": {
+    "message": "Synced $SYNCED$ item(s) to Sayden ($SKIPPED$ skipped, $FAILED$ failed).",
+    "placeholders": {
+      "synced": { "content": "$1" },
+      "skipped": { "content": "$2" },
+      "failed": { "content": "$3" }
+    }
   },
-  "errorTimeout": {
-    "message": "Translation timed out. Try again, or select a shorter passage."
+  "nothingToExport": { "message": "No notes available to export." },
+  "exportSuccess": {
+    "message": "Exported $COUNT$ note(s) as .sayden-et.json for Sayden import.",
+    "placeholders": { "count": { "content": "$1" } }
   },
-  "errorShape": {
-    "message": "The translation service returned an unexpected response."
-  },
-  "errorEmpty": {
-    "message": "The translation service returned an empty result."
-  },
-  "errorNetwork": {
-    "message": "Translation failed. Check your connection and try again."
-  },
-  "langEn": {
-    "message": "English"
-  },
-  "langZhCN": {
-    "message": "Chinese"
-  },
-  "langJa": {
-    "message": "Japanese"
-  },
-  "langKo": {
-    "message": "Korean"
-  },
-  "langFr": {
-    "message": "French"
-  },
-  "langDe": {
-    "message": "German"
-  },
-  "langEs": {
-    "message": "Spanish"
+  "confirmDeleteMany": {
+    "message": "Delete $COUNT$ selected note(s)?",
+    "placeholders": { "count": { "content": "$1" } }
   }
 }

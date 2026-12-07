@@ -1,9 +1,9 @@
 {
   "name": "et-chrome-extension",
   "private": true,
-  "version": "0.2.0",
-  "description": "Lightweight seven-language bidirectional translation Chrome extension",
+  "version": "0.3.0",
+  "description": "Lightweight seven-language bidirectional translation Chrome extension with local notes and Sayden sync",
   "scripts": {
-    "test": "node --check content.js && node --check pronunciation.js && node --check request-manager.js && node --check on-device.js && node --check background.js && node --test tests/*.test.js"
+    "test": "node --check content.js && node --check pronunciation.js && node --check request-manager.js && node --check on-device.js && node --check notes-store.js && node --check sayden-client.js && node --check popup.js && node --check notes.js && node --check background.js && node --test tests/*.test.js"
   }
 }

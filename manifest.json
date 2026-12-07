@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "default_locale": "en",
   "name": "ET - English Translator",
-  "version": "0.2.0",
-  "description": "Select text to translate between seven languages, with English dictionary and pronunciation support.",
+  "version": "0.3.0",
+  "description": "Select text to translate between seven languages, collect notes locally, and sync selected items to Sayden.",
   "permissions": [
     "storage"
   ],
@@ -11,6 +11,19 @@
     "https://translate.googleapis.com/*",
     "https://api.dictionaryapi.dev/*"
   ],
+  "optional_host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "ET - English Translator",
+    "default_icon": {
+      "16": "icons/et16.png",
+      "48": "icons/et48.png",
+      "128": "icons/et128.png"
+    }
+  },
   "background": {
     "service_worker": "background.js"
   },

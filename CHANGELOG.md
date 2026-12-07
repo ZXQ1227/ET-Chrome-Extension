@@ -5,14 +5,17 @@ All notable changes to ET will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-07
 
 ### Added
-- Localized extension UI copy via `chrome.i18n` (`_locales/en` and `_locales/zh_CN`) so all card labels, tooltips, and status messages match the browser locale consistently.
-- Added service-worker unit tests covering `pronunciationAudio` URL allowlist, MIME type, size limit, and timeout/network failure paths.
+- **In-page note collection (`☆ / ★`)**: save selected words and sentences directly from the ET translation card into a local IndexedDB notes store (`notes-store.js`), capturing translation, IPA, dictionary definitions, surrounding context sentence, and source webpage metadata (with privacy toggles).
+- **ET Notes & Sayden Sync Hub (`popup.html`, `notes.html`)**: lightweight toolbar popup and dedicated notes workspace with instant full-text search, type/language/sync-status filtering, personal memos, British audio playback, legacy `savedWords` one-click read-only import, and batch actions.
+- **Multi-select sync to Sayden (`sayden-client.js`)**: connect to local Sayden desktop app (`127.0.0.1:47821` + Pairing Token via on-demand `optional_host_permissions`), push selected notes using the `ET ↔ Sayden Local Bridge v1` (`schemaVersion: 1`) contract with per-item idempotent status tracking, plus `.sayden-et.json` offline export fallback.
+- **Bilingual `chrome.i18n` localization (`_locales/en` and `_locales/zh_CN`)**: unified English and Simplified Chinese copy across the card, toolbar popup, and notes workspace.
+- **Expanded unit tests**: added `notes-store.test.js`, `sayden-client.test.js`, `locales.test.js`, `pronunciationAudio` validation tests, and extension-page sender isolation tests in `background.test.js`.
 
 ### Changed
-- Updated `CHANGELOG.md` and `CONTRIBUTING.md` to reflect the current modular Manifest V3 architecture and test suite.
+- Updated `CONTRIBUTING.md` and `CHANGELOG.md` to reflect the current modular Manifest V3 architecture and test suite.
 
 ## [0.2.0] - 2026-12-06
 

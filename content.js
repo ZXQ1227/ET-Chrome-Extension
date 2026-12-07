@@ -32,6 +32,14 @@
     .et-swap:focus-visible{outline:2px solid #7667f7;outline-offset:2px}
     .et-top .et-tool{flex:none;padding:2px;width:23px}
     .et-tool{border:0;background:transparent;color:#64748b;font-size:19px;cursor:pointer;padding:3px}
+    .et-collect{font-size:18px;color:#64748b;transition:color .15s,transform .15s}
+    .et-collect:hover{color:#5145e8}
+    .et-collect.is-saved{color:#5847f5}
+    .et-toast{display:none;align-items:center;justify-content:space-between;gap:8px;margin-top:14px;padding:7px 11px;
+      border-radius:10px;background:#eef2ff;color:#4338ca;font-size:12px}
+    .et-toast.is-visible{display:flex}
+    .et-toast-link{border:0;background:transparent;color:#5145e8;font-weight:700;font-size:12px;cursor:pointer;
+      text-decoration:underline;padding:0;font-family:inherit}
     .et-body{padding:22px 20px 18px;min-height:170px}
     .et-source{font-size:13px;color:#8993a6;margin-bottom:9px;white-space:pre-wrap;overflow-wrap:anywhere}
     .et-source-pron{display:inline-flex;vertical-align:middle;align-items:center;justify-content:center;width:23px;height:23px;margin-left:6px;padding:2px;border:0;border-radius:6px;background:transparent;color:#e34b43;cursor:pointer;line-height:1}
@@ -105,6 +113,7 @@
       <select class="et-select et-target-select" aria-label="${escapeHtml(t('targetLangLabel', 'Target language'))}">
         ${LANGUAGE_OPTIONS_HTML}
       </select>
+      <button class="et-tool et-collect" data-action="collect" type="button" title="${escapeHtml(t('collectTitle', 'Save to notes'))}" aria-label="${escapeHtml(t('collectTitle', 'Save to notes'))}" aria-pressed="false">☆</button>
       <button class="et-tool" data-action="pin" title="${escapeHtml(t('pinTitle', 'Keep popup open'))}" aria-label="${escapeHtml(t('pinAriaLabel', 'Pin'))}" aria-pressed="false">📌</button>
       <button class="et-tool" data-action="close" title="${escapeHtml(t('closeLabel', 'Close'))}" aria-label="${escapeHtml(t('closeLabel', 'Close'))}">×</button>
     </div>
@@ -119,16 +128,30 @@
       </div>
       <div class="et-divider"></div>
       <div class="et-defs"></div>
+      <div class="et-toast" role="status" aria-live="polite">
+        <span class="et-toast-text"></span>
+        <button class="et-toast-link" type="button">${escapeHtml(t('openNotes', 'Open notes'))}</button>
+      </div>
     </div>`;
   shadow.appendChild(card);
 
   const $ = s => card.querySelector(s);
   let selectedText = '';
+  let selectedContextSentence = '';
   let selectionRect = null;
   let pinned = false;
   let popupState = 'closed';
   let sourceLang = 'en';
   let targetLang = 'zh-CN';
+  let lastTranslatedText = '';
+  let lastDictionaryIpa = '';
+  let lastDictionaryDefs = [];
+  let currentNoteSaved = false;
+  let toastTimer = null;
+  const collectButton = $('[data-action="collect"]');
+  const toastEl = $('.et-toast');
+  const toastTextEl = $('.et-toast-text');
+  const toastLinkEl = $('.et-toast-link');
   const LANGUAGE_PAIR_KEY = 'et.languagePair';
   const SUPPORTED_LANGUAGES = new Set(['en', 'zh-CN', 'ja', 'ko', 'fr', 'de', 'es']);
   const sourceSelect = $('.et-source-select');
@@ -289,10 +312,73 @@
     requestManager.detach();
     currentContext = null;
     selectedText = '';
+    selectedContextSentence = '';
+    lastTranslatedText = '';
+    lastDictionaryIpa = '';
+    lastDictionaryDefs = [];
+    setCollectState(false);
+    hideToast();
     icon.style.display = 'none';
     card.style.display = 'none';
     const pinButton = card.querySelector('[data-action="pin"]');
     if (pinButton) { pinButton.style.opacity = '.65'; pinButton.title = t('pinTitle', 'Keep popup open'); pinButton.setAttribute('aria-pressed', 'false'); }
+  }
+  function setCollectState(saved) {
+    currentNoteSaved = !!saved;
+    if (!collectButton) return;
+    collectButton.textContent = currentNoteSaved ? '★' : '☆';
+    collectButton.classList.toggle('is-saved', currentNoteSaved);
+    const label = currentNoteSaved
+      ? t('collectedTitle', 'Saved to notes (click to remove)')
+      : t('collectTitle', 'Save to notes');
+    collectButton.title = label;
+    collectButton.setAttribute('aria-label', label);
+    collectButton.setAttribute('aria-pressed', String(currentNoteSaved));
+  }
+  function hideToast() {
+    if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+    if (toastEl) toastEl.classList.remove('is-visible');
+  }
+  function showToast(message, showOpenLink = false) {
+    if (!toastEl || !toastTextEl) return;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTextEl.textContent = message;
+    if (toastLinkEl) toastLinkEl.style.display = showOpenLink ? 'inline' : 'none';
+    toastEl.classList.add('is-visible');
+    toastTimer = setTimeout(hideToast, 3200);
+  }
+  function extractContextSentence(range, text) {
+    try {
+      let node = range && range.commonAncestorContainer;
+      if (node && node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+      if (!node || !node.textContent) return '';
+      const raw = node.textContent.replace(/\s+/g, ' ').trim();
+      if (!raw || raw.length <= text.length) return '';
+      const idx = raw.indexOf(text);
+      if (idx === -1) return raw.slice(0, 300);
+      let start = idx;
+      while (start > 0 && idx - start < 160 && !/[.!?。！？\n]/.test(raw[start - 1])) start--;
+      let end = idx + text.length;
+      while (end < raw.length && end - (idx + text.length) < 160 && !/[.!?。！？\n]/.test(raw[end])) end++;
+      if (end < raw.length && /[.!?。！？]/.test(raw[end])) end++;
+      return raw.slice(start, end).trim().slice(0, 300);
+    } catch (_) {
+      return '';
+    }
+  }
+  async function syncSavedIndicator(context) {
+    setCollectState(false);
+    if (!context) return;
+    try {
+      const res = await chrome.runtime.sendMessage({
+        kind: 'noteCheck',
+        sourceLang: context.sourceLang,
+        targetLang: context.targetLang,
+        sourceText: context.selectedText
+      });
+      if (currentContext !== context || popupState === 'closed') return;
+      setCollectState(!!(res && res.ok && res.saved));
+    } catch (_) {}
   }
   function hideAll() { closePopup(false); }
   function place(el, x, y, width=36, height=36) {
@@ -323,6 +409,7 @@
     selectedText = txt;
     currentContext = requestManager.createSelection(txt, sourceLang, targetLang);
     const range = sel.getRangeAt(0);
+    selectedContextSentence = extractContextSentence(range, txt);
     selectionRect = range.getBoundingClientRect();
     // getClientRects() gives one rect per visual line; the last one is where
     // the selection actually ends. Use it so multi-line selections anchor the
@@ -407,11 +494,16 @@
     renderSourcePreview();
     $('.et-result').innerHTML = `<span class="et-loading">${escapeHtml(t('translating', 'Translating…'))}</span>`;
     britishAudioUrl = '';
+    lastTranslatedText = '';
+    lastDictionaryIpa = '';
+    lastDictionaryDefs = [];
+    hideToast();
     $('.et-phonetic-text').textContent = '';
     $('.et-phonetic').style.display = 'none';
     $('.et-defs').innerHTML = '';
     const context = currentContext;
     if (!context) return;
+    void syncSavedIndicator(context);
     const translationTask = translate(context);
     if (context.sourceLang === 'en' && isDictionaryCandidate(context.selectedText)) lookupWord(context);
     await translationTask;
@@ -434,6 +526,7 @@
       if (!requestManager.isCurrent(request)) return;
       if (cached) {
         if (requestManager.isVisible(request)) {
+          lastTranslatedText = cached;
           result.textContent = cached;
         }
         return;
@@ -448,6 +541,7 @@
         if (!value) return 'miss';
         void cacheSet(key, value);
         if (requestManager.isVisible(request)) {
+          lastTranslatedText = value;
           result.textContent = value;
         }
         return 'hit';
@@ -482,6 +576,7 @@
       // usable result, and the next selection of the same text should be free.
       void cacheSet(key, response.text);
       if (!requestManager.isVisible(request)) return;
+      lastTranslatedText = response.text;
       result.textContent = response.text;
     } catch (e) {
       if (!requestManager.isCurrent(request) || !requestManager.isVisible(request)) return;
@@ -510,6 +605,7 @@
       const britishPronunciation = pronunciations['en-GB'];
       britishAudioUrl = britishPronunciation.audio || '';
       const britishIpa = britishPronunciation.ipa || entry.phonetic || '';
+      lastDictionaryIpa = britishIpa;
       $('.et-phonetic-text').textContent = britishIpa;
       $('.et-phonetic').style.display = britishIpa ? 'flex' : 'none';
 
@@ -524,6 +620,7 @@
         `<div class="et-defrow"><span class="et-pos">${escapeHtml(d.pos)}</span><span class="et-definition" data-definition-index="${index}">${translatingText}</span></div>`
       ).join('');
 
+      const resolvedDefs = defs.map(d => ({ pos: d.pos, meaning: d.definition }));
       // Dictionary definitions are English source text. Translate them into
       // the currently selected target language before showing them to readers.
       await Promise.all(defs.map(async (definition, index) => {
@@ -540,15 +637,32 @@
           if (!requestManager.isVisible(request)) return;
           const target = card.querySelector('[data-definition-index="' + index + '"]');
           if (!target) return;
-          target.textContent = translated && translated.ok && translated.text
-            ? translated.text
-            : unavailableText;
+          if (translated && translated.ok && translated.text) {
+            resolvedDefs[index] = { pos: definition.pos, meaning: translated.text };
+            target.textContent = translated.text;
+          } else {
+            target.textContent = unavailableText;
+          }
         } catch (_) {
           if (!requestManager.isVisible(request)) return;
           const target = card.querySelector('[data-definition-index="' + index + '"]');
           if (target) target.textContent = unavailableText;
         }
       }));
+      if (requestManager.isVisible(request)) {
+        lastDictionaryDefs = resolvedDefs;
+        if (currentNoteSaved) {
+          void chrome.runtime.sendMessage({
+            kind: 'noteEnrich',
+            sourceLang: context.sourceLang,
+            targetLang: context.targetLang,
+            sourceText: context.selectedText,
+            phonetic: lastDictionaryIpa,
+            audioUrl: britishAudioUrl,
+            definitions: lastDictionaryDefs
+          }).catch(() => {});
+        }
+      }
     } catch (_) {
       // Dictionary is optional; a failed lookup must not affect translation.
     } finally {
@@ -573,14 +687,65 @@
     if (!currentContext) return;
     $('.et-result').innerHTML = `<span class="et-loading">${escapeHtml(t('translating', 'Translating…'))}</span>`;
     britishAudioUrl = '';
+    lastTranslatedText = '';
+    lastDictionaryIpa = '';
+    lastDictionaryDefs = [];
+    hideToast();
     $('.et-phonetic-text').textContent = '';
     $('.et-phonetic').style.display = 'none';
     $('.et-defs').innerHTML = '';
     const context = currentContext;
+    void syncSavedIndicator(context);
     const translationTask = translate(context);
     if (context.sourceLang === 'en' && isDictionaryCandidate(context.selectedText)) lookupWord(context);
     await translationTask;
   }
+
+  collectButton.addEventListener('click', async () => {
+    const context = currentContext;
+    if (!context) return;
+    if (currentNoteSaved) {
+      try {
+        const res = await chrome.runtime.sendMessage({
+          kind: 'noteDelete',
+          sourceLang: context.sourceLang,
+          targetLang: context.targetLang,
+          sourceText: context.selectedText
+        });
+        if (currentContext !== context) return;
+        if (res && res.ok) {
+          setCollectState(false);
+          showToast(t('removedFromNotes', 'Removed from notes'), false);
+        }
+      } catch (_) {}
+      return;
+    }
+    try {
+      const res = await chrome.runtime.sendMessage({
+        kind: 'noteSave',
+        sourceLang: context.sourceLang,
+        targetLang: context.targetLang,
+        sourceText: context.selectedText,
+        translatedText: lastTranslatedText,
+        phonetic: lastDictionaryIpa,
+        audioUrl: britishAudioUrl,
+        definitions: lastDictionaryDefs,
+        contextSentence: selectedContextSentence,
+        sourcePage: {
+          title: document.title || '',
+          url: window.location && window.location.href ? window.location.href : ''
+        }
+      });
+      if (currentContext !== context) return;
+      if (res && res.ok) {
+        setCollectState(true);
+        showToast(t('savedToNotes', 'Saved to notes'), true);
+      }
+    } catch (_) {}
+  });
+  toastLinkEl.addEventListener('click', () => {
+    void chrome.runtime.sendMessage({ kind: 'openNotesPage' }).catch(() => {});
+  });
 
   sourceSelect.addEventListener('change', () => {
     void applyLanguagePair(sourceSelect.value, targetLang);

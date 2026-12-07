@@ -1,6 +1,8 @@
-// Network proxy for the content script. Content-script fetches are subject to
-// the page's origin policy; the extension origin is not, and it gives us one
-// place to bound requests, retry, and back off.
+// Network proxy and local notes/Sayden bridge for ET.
+if (typeof importScripts === 'function') {
+  importScripts('notes-store.js', 'sayden-client.js');
+}
+
 const TRANSLATE_ENDPOINT = 'https://translate.googleapis.com/translate_a/single';
 const DICTIONARY_ENDPOINT = 'https://api.dictionaryapi.dev/api/v2/entries/en/';
 const DICTIONARY_AUDIO_HOST = 'api.dictionaryapi.dev';
@@ -11,6 +13,47 @@ const RETRY_DELAY = 400;
 const MAX_TEXT_CHARS = 1800;
 const MAX_WORD_CHARS = 80;
 const LANGUAGE_CODES = new Set(['en', 'zh-CN', 'ja', 'ko', 'fr', 'de', 'es']);
+const SAYDEN_CONFIG_KEY = 'et.saydenConfig';
+const LEGACY_SAVED_WORDS_KEY = 'savedWords';
+const LEGACY_IMPORTED_KEY = 'et.legacyImported';
+
+let notesServiceInstance = null;
+
+function getNotesService() {
+  if (!notesServiceInstance && typeof ETNotesStore !== 'undefined') {
+    notesServiceInstance = ETNotesStore.createNotesService();
+  }
+  return notesServiceInstance;
+}
+
+function getStorageLocal() {
+  return chrome && chrome.storage && chrome.storage.local ? chrome.storage.local : null;
+}
+
+function isExtensionPageSender(sender) {
+  if (!sender) return false;
+  if (typeof sender.url === 'string' && sender.url.startsWith('chrome-extension://')) {
+    if (chrome && chrome.runtime && chrome.runtime.id) {
+      return sender.url.startsWith(`chrome-extension://${chrome.runtime.id}/`);
+    }
+    return true;
+  }
+  return false;
+}
+
+async function readSaydenConfig() {
+  const normalizer = typeof ETSaydenClient !== 'undefined'
+    ? ETSaydenClient.normalizeConfig
+    : (v => ({ host: '127.0.0.1', port: 47821, token: '', captureContext: true, captureUrl: true, ...v }));
+  const storage = getStorageLocal();
+  if (!storage) return normalizer({});
+  try {
+    const got = await storage.get(SAYDEN_CONFIG_KEY);
+    return normalizer(got && got[SAYDEN_CONFIG_KEY]);
+  } catch (_) {
+    return normalizer({});
+  }
+}
 
 function failure(code) {
   return { ok: false, code };
@@ -110,13 +153,169 @@ async function pronunciationAudio({ url } = {}) {
   }
 }
 
-const HANDLERS = { translate, dictionary: lookupWord, pronunciationAudio };
+async function noteCheck({ sourceLang, targetLang, sourceText } = {}) {
+  const service = getNotesService();
+  if (!service) return failure('unavailable');
+  const note = await service.findByContext(sourceLang, targetLang, sourceText);
+  return { ok: true, saved: !!note, note };
+}
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+async function noteSave(message = {}) {
+  const service = getNotesService();
+  if (!service) return failure('unavailable');
+  const config = await readSaydenConfig();
+  const payload = {
+    sourceLang: message.sourceLang,
+    targetLang: message.targetLang,
+    sourceText: message.sourceText,
+    translatedText: message.translatedText,
+    phonetic: message.phonetic,
+    audioUrl: message.audioUrl,
+    definitions: message.definitions,
+    contextSentence: config.captureContext ? message.contextSentence : '',
+    sourcePage: config.captureUrl
+      ? message.sourcePage
+      : { title: message.sourcePage && message.sourcePage.title ? message.sourcePage.title : '', url: '', domain: '' }
+  };
+  return service.saveNote(payload);
+}
+
+async function noteEnrich({ sourceLang, targetLang, sourceText, phonetic, audioUrl, definitions } = {}) {
+  const service = getNotesService();
+  if (!service) return failure('unavailable');
+  return service.enrichDictionary(sourceLang, targetLang, sourceText, { phonetic, audioUrl, definitions });
+}
+
+async function noteDelete(message = {}, sender) {
+  const service = getNotesService();
+  if (!service) return failure('unavailable');
+  if (Array.isArray(message.ids)) {
+    if (!isExtensionPageSender(sender)) return failure('forbidden');
+    return service.removeMany(message.ids);
+  }
+  if (typeof message.id === 'string' && message.id.trim()) {
+    if (!isExtensionPageSender(sender)) return failure('forbidden');
+    return service.removeById(message.id.trim());
+  }
+  return service.removeByContext(message.sourceLang, message.targetLang, message.sourceText);
+}
+
+async function noteList({ filters } = {}, sender) {
+  if (!isExtensionPageSender(sender)) return failure('forbidden');
+  const service = getNotesService();
+  if (!service) return failure('unavailable');
+  const result = await service.listNotes(filters || {});
+  let legacyCount = 0;
+  const storage = getStorageLocal();
+  if (storage) {
+    try {
+      const got = await storage.get([LEGACY_SAVED_WORDS_KEY, LEGACY_IMPORTED_KEY]);
+      if (!got[LEGACY_IMPORTED_KEY] && Array.isArray(got[LEGACY_SAVED_WORDS_KEY])) {
+        legacyCount = got[LEGACY_SAVED_WORDS_KEY].filter(w => typeof w === 'string' && w.trim()).length;
+      }
+    } catch (_) {}
+  }
+  return { ...result, legacyCount };
+}
+
+async function noteUpdate({ id, userNote } = {}, sender) {
+  if (!isExtensionPageSender(sender)) return failure('forbidden');
+  const service = getNotesService();
+  if (!service) return failure('unavailable');
+  return service.updateUserNote(id, userNote);
+}
+
+async function noteImportLegacy(_message, sender) {
+  if (!isExtensionPageSender(sender)) return failure('forbidden');
+  const service = getNotesService();
+  const storage = getStorageLocal();
+  if (!service || !storage) return failure('unavailable');
+  const got = await storage.get(LEGACY_SAVED_WORDS_KEY);
+  const savedWords = Array.isArray(got && got[LEGACY_SAVED_WORDS_KEY]) ? got[LEGACY_SAVED_WORDS_KEY] : [];
+  const result = await service.importLegacySavedWords(savedWords);
+  try { await storage.set({ [LEGACY_IMPORTED_KEY]: true }); } catch (_) {}
+  return result;
+}
+
+async function saydenGetConfig(_message, sender) {
+  if (!isExtensionPageSender(sender)) return failure('forbidden');
+  const config = await readSaydenConfig();
+  return { ok: true, config };
+}
+
+async function saydenSaveConfig({ config } = {}, sender) {
+  if (!isExtensionPageSender(sender)) return failure('forbidden');
+  const storage = getStorageLocal();
+  if (!storage || typeof ETSaydenClient === 'undefined') return failure('unavailable');
+  const normalized = ETSaydenClient.normalizeConfig(config);
+  await storage.set({ [SAYDEN_CONFIG_KEY]: normalized });
+  return { ok: true, config: normalized };
+}
+
+async function saydenHealth(message = {}, sender) {
+  if (!isExtensionPageSender(sender)) return failure('forbidden');
+  if (typeof ETSaydenClient === 'undefined') return failure('unavailable');
+  const config = message.config ? ETSaydenClient.normalizeConfig(message.config) : await readSaydenConfig();
+  return ETSaydenClient.checkHealth(config, fetch);
+}
+
+async function saydenSync({ noteIds } = {}, sender) {
+  if (!isExtensionPageSender(sender)) return failure('forbidden');
+  const service = getNotesService();
+  if (!service || typeof ETSaydenClient === 'undefined' || typeof ETNotesStore === 'undefined') {
+    return failure('unavailable');
+  }
+  const notes = await service.getNotesByIds(noteIds);
+  if (!notes.length) return failure('empty');
+  const config = await readSaydenConfig();
+  const batch = ETNotesStore.buildSaydenBatch(notes);
+  const res = await ETSaydenClient.syncBatch(config, batch, fetch);
+  if (!res.ok) return res;
+  await service.applySyncResults(res.results);
+  let synced = 0;
+  let skipped = 0;
+  let failed = 0;
+  for (const item of res.results) {
+    if (item && (item.status === 'created' || item.status === 'updated' || item.status === 'duplicate')) synced++;
+    else if (item && item.status === 'skipped') skipped++;
+    else failed++;
+  }
+  return { ok: true, batchId: res.batchId, synced, skipped, failed, results: res.results };
+}
+
+async function openNotesPage({ hash = '' } = {}) {
+  if (chrome && chrome.tabs && typeof chrome.tabs.create === 'function' &&
+      chrome.runtime && typeof chrome.runtime.getURL === 'function') {
+    const suffix = typeof hash === 'string' && hash.startsWith('#') ? hash : '';
+    await chrome.tabs.create({ url: chrome.runtime.getURL(`notes.html${suffix}`) });
+    return { ok: true };
+  }
+  return failure('unavailable');
+}
+
+const HANDLERS = {
+  translate,
+  dictionary: lookupWord,
+  pronunciationAudio,
+  noteCheck,
+  noteSave,
+  noteEnrich,
+  noteDelete,
+  noteList,
+  noteUpdate,
+  noteImportLegacy,
+  saydenGetConfig,
+  saydenSaveConfig,
+  saydenHealth,
+  saydenSync,
+  openNotesPage
+};
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   const handler = message && Object.prototype.hasOwnProperty.call(HANDLERS, message.kind)
     ? HANDLERS[message.kind]
     : null;
   if (!handler) return undefined;
-  handler(message).then(sendResponse, () => sendResponse(failure('network')));
+  handler(message, sender).then(sendResponse, () => sendResponse(failure('network')));
   return true;
 });

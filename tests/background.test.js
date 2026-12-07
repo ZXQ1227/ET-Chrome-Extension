@@ -5,11 +5,44 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const SOURCE = fs.readFileSync(path.join(__dirname, '..', 'background.js'), 'utf8');
+const notesStore = require('../notes-store.js');
+const saydenClient = require('../sayden-client.js');
 
-function loadHandler(fetchImpl) {
+function createMockStorage(initial = {}) {
+  const data = { ...initial };
+  return {
+    async get(keys) {
+      if (keys == null) return { ...data };
+      if (typeof keys === 'string') return keys in data ? { [keys]: data[keys] } : {};
+      const out = {};
+      for (const k of keys) if (k in data) out[k] = data[k];
+      return out;
+    },
+    async set(obj) { Object.assign(data, obj); },
+    async remove(keys) { for (const k of [].concat(keys)) delete data[k]; },
+    _raw: data
+  };
+}
+
+function loadHandler(fetchImpl, { storageInit } = {}) {
   let handler = null;
+  const storage = createMockStorage(storageInit);
+  const memoryBackend = notesStore.createMemoryBackend();
   const sandbox = {
-    chrome: { runtime: { onMessage: { addListener(fn) { handler = fn; } } } },
+    chrome: {
+      runtime: {
+        id: 'test-ext-id',
+        onMessage: { addListener(fn) { handler = fn; } },
+        getURL: p => `chrome-extension://test-ext-id/${p}`
+      },
+      storage: { local: storage },
+      tabs: { create: () => Promise.resolve({}) }
+    },
+    ETNotesStore: {
+      ...notesStore,
+      createNotesService: () => notesStore.createNotesService(memoryBackend)
+    },
+    ETSaydenClient: saydenClient,
     fetch: fetchImpl,
     AbortController,
     URL,
@@ -40,9 +73,9 @@ function response(data, status = 200) {
   return { status, ok: status >= 200 && status < 300, json: () => Promise.resolve(data) };
 }
 
-function send(handler, message) {
+function send(handler, message, sender = {}) {
   return new Promise(resolve => {
-    const keepChannelOpen = handler(message, {}, value => {
+    const keepChannelOpen = handler(message, sender, value => {
       // The worker runs in a vm realm, so its objects have a different
       // prototype. Normalize before deep-equality assertions.
       resolve(value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
@@ -260,6 +293,56 @@ test('pronunciationAudio maps HTTP errors to network and aborts to timeout', asy
     return Promise.reject(error);
   });
   assert.deepEqual(await send(timeoutHandler, { kind: 'pronunciationAudio', url }), { ok: false, code: 'timeout' });
+});
+
+test('notes lifecycle respects privacy prefs and isolates privileged routes to extension pages', async () => {
+  const extSender = { url: 'chrome-extension://test-ext-id/notes.html' };
+  const webSender = { url: 'https://untrusted.example/page' };
+  const handler = loadHandler((url, opts) => {
+    if (url.endsWith('/api/v1/et/import')) {
+      const parsed = JSON.parse(opts.body);
+      return Promise.resolve(response({
+        ok: true,
+        batchId: parsed.batchId,
+        results: parsed.items.map(it => ({ etId: it.etId, status: 'created', saydenId: 'sd_99' }))
+      }));
+    }
+    return Promise.resolve(response(GOOGLE_SHAPE));
+  }, {
+    storageInit: {
+      'et.saydenConfig': { host: '127.0.0.1', port: 47821, token: 'tok_ok', captureContext: false, captureUrl: false }
+    }
+  });
+
+  // Untrusted webpage cannot read notes or Sayden config
+  assert.deepEqual(await send(handler, { kind: 'noteList' }, webSender), { ok: false, code: 'forbidden' });
+  assert.deepEqual(await send(handler, { kind: 'saydenGetConfig' }, webSender), { ok: false, code: 'forbidden' });
+
+  // Saving from content script strips context & URL when disabled in privacy settings
+  const saved = await send(handler, {
+    kind: 'noteSave',
+    sourceLang: 'en',
+    targetLang: 'zh-CN',
+    sourceText: 'resilient',
+    translatedText: '有韧性的',
+    contextSentence: 'Secret sentence',
+    sourcePage: { title: 'Private Doc', url: 'https://private.example/secret' }
+  }, webSender);
+  assert.equal(saved.ok, true);
+  assert.equal(saved.note.contextSentence, '');
+  assert.equal(saved.note.sourcePage.url, '');
+
+  // Check and sync from extension page succeeds and updates sync status
+  const checked = await send(handler, { kind: 'noteCheck', sourceLang: 'en', targetLang: 'zh-CN', sourceText: 'resilient' }, webSender);
+  assert.equal(checked.saved, true);
+
+  const synced = await send(handler, { kind: 'saydenSync', noteIds: [saved.note.id] }, extSender);
+  assert.equal(synced.ok, true);
+  assert.equal(synced.synced, 1);
+
+  const listed = await send(handler, { kind: 'noteList', filters: { syncStatus: 'synced' } }, extSender);
+  assert.equal(listed.notes.length, 1);
+  assert.equal(listed.notes[0].sync.saydenId, 'sd_99');
 });
 
 test('unknown message kinds leave the channel closed without a response', () => {
