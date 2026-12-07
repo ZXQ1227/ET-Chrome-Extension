@@ -61,11 +61,36 @@
   `;
   shadow.appendChild(style);
 
+  function t(key, fallback, substitutions) {
+    try {
+      const value = chrome && chrome.i18n && typeof chrome.i18n.getMessage === 'function'
+        ? chrome.i18n.getMessage(key, substitutions)
+        : '';
+      return value || fallback;
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  const LANGUAGE_OPTIONS_HTML = [
+    ['en', t('langEn', 'English')],
+    ['zh-CN', t('langZhCN', 'Chinese')],
+    ['ja', t('langJa', 'Japanese')],
+    ['ko', t('langKo', 'Korean')],
+    ['fr', t('langFr', 'French')],
+    ['de', t('langDe', 'German')],
+    ['es', t('langEs', 'Spanish')]
+  ].map(([code, label]) => `<option value="${code}">${escapeHtml(label)}</option>`).join('');
+
   const icon = document.createElement('button');
   icon.className = 'et-icon';
   icon.textContent = 'ET';
-  icon.title = 'Translate selection';
-  icon.setAttribute('aria-label','Translate selected text');
+  icon.title = t('iconTitle', 'Translate selection');
+  icon.setAttribute('aria-label', t('iconAriaLabel', 'Translate selected text'));
   shadow.appendChild(icon);
 
   const card = document.createElement('section');
@@ -73,28 +98,24 @@
   card.innerHTML = `
     <div class="et-top">
       <div class="et-logo">ET</div>
-      <select class="et-select et-source-select" aria-label="Source language">
-        <option value="en">English</option><option value="zh-CN">Chinese</option>
-        <option value="ja">Japanese</option><option value="ko">Korean</option>
-        <option value="fr">French</option><option value="de">German</option><option value="es">Spanish</option>
+      <select class="et-select et-source-select" aria-label="${escapeHtml(t('sourceLangLabel', 'Source language'))}">
+        ${LANGUAGE_OPTIONS_HTML}
       </select>
-      <button class="et-swap" type="button" aria-label="Swap source and target languages" title="Swap languages">⇄</button>
-      <select class="et-select et-target-select" aria-label="Target language">
-        <option value="en">English</option><option value="zh-CN">Chinese</option>
-        <option value="ja">Japanese</option><option value="ko">Korean</option>
-        <option value="fr">French</option><option value="de">German</option><option value="es">Spanish</option>
+      <button class="et-swap" type="button" aria-label="${escapeHtml(t('swapAriaLabel', 'Swap source and target languages'))}" title="${escapeHtml(t('swapTitle', 'Swap languages'))}">⇄</button>
+      <select class="et-select et-target-select" aria-label="${escapeHtml(t('targetLangLabel', 'Target language'))}">
+        ${LANGUAGE_OPTIONS_HTML}
       </select>
-      <button class="et-tool" data-action="pin" title="Keep popup open" aria-label="Pin" aria-pressed="false">📌</button>
-      <button class="et-tool" data-action="close" title="Close" aria-label="Close">×</button>
+      <button class="et-tool" data-action="pin" title="${escapeHtml(t('pinTitle', 'Keep popup open'))}" aria-label="${escapeHtml(t('pinAriaLabel', 'Pin'))}" aria-pressed="false">📌</button>
+      <button class="et-tool" data-action="close" title="${escapeHtml(t('closeLabel', 'Close'))}" aria-label="${escapeHtml(t('closeLabel', 'Close'))}">×</button>
     </div>
     <div class="et-body">
       <div class="et-source"></div>
       <div class="et-note"></div>
       <div class="et-word-line">
         <div class="et-phonetic">
-          <span class="et-phonetic-text" role="button" tabindex="0" aria-label="播放英式发音" title="点击播放英式发音"></span>
+          <span class="et-phonetic-text" role="button" tabindex="0" aria-label="${escapeHtml(t('playBritishAudio', 'Play British pronunciation'))}" title="${escapeHtml(t('clickToPlayBritishAudio', 'Click to play British pronunciation'))}"></span>
         </div>
-        <div class="et-result"><span class="et-loading">Translating…</span></div>
+        <div class="et-result"><span class="et-loading">${escapeHtml(t('translating', 'Translating…'))}</span></div>
       </div>
       <div class="et-divider"></div>
       <div class="et-defs"></div>
@@ -230,11 +251,11 @@
   // "Translation failed" told the user nothing about whether retrying helps.
   function messageFor(error) {
     switch (error && error.code) {
-      case 'rate': return 'The translation service is rate limiting requests. Try again in a minute.';
-      case 'timeout': return 'Translation timed out. Try again, or select a shorter passage.';
-      case 'shape': return 'The translation service returned an unexpected response.';
-      case 'empty': return 'The translation service returned an empty result.';
-      default: return 'Translation failed. Check your connection and try again.';
+      case 'rate': return t('errorRate', 'The translation service is rate limiting requests. Try again in a minute.');
+      case 'timeout': return t('errorTimeout', 'Translation timed out. Try again, or select a shorter passage.');
+      case 'shape': return t('errorShape', 'The translation service returned an unexpected response.');
+      case 'empty': return t('errorEmpty', 'The translation service returned an empty result.');
+      default: return t('errorNetwork', 'Translation failed. Check your connection and try again.');
     }
   }
 
@@ -271,7 +292,7 @@
     icon.style.display = 'none';
     card.style.display = 'none';
     const pinButton = card.querySelector('[data-action="pin"]');
-    if (pinButton) { pinButton.style.opacity = '.65'; pinButton.title = 'Keep popup open'; pinButton.setAttribute('aria-pressed', 'false'); }
+    if (pinButton) { pinButton.style.opacity = '.65'; pinButton.title = t('pinTitle', 'Keep popup open'); pinButton.setAttribute('aria-pressed', 'false'); }
   }
   function hideAll() { closePopup(false); }
   function place(el, x, y, width=36, height=36) {
@@ -351,8 +372,9 @@
       const sourceAudioButton = document.createElement('button');
       sourceAudioButton.className = 'et-source-pron';
       sourceAudioButton.type = 'button';
-      sourceAudioButton.setAttribute('aria-label', '播放英式发音');
-      sourceAudioButton.title = '播放英式发音';
+      const britishAudioLabel = t('playBritishAudio', 'Play British pronunciation');
+      sourceAudioButton.setAttribute('aria-label', britishAudioLabel);
+      sourceAudioButton.title = britishAudioLabel;
       sourceAudioButton.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>';
       sourceNodes.push(sourceAudioButton);
     }
@@ -383,7 +405,7 @@
     popupState = 'open';
     card.style.display='block';
     renderSourcePreview();
-    $('.et-result').innerHTML = '<span class="et-loading">Translating…</span>';
+    $('.et-result').innerHTML = `<span class="et-loading">${escapeHtml(t('translating', 'Translating…'))}</span>`;
     britishAudioUrl = '';
     $('.et-phonetic-text').textContent = '';
     $('.et-phonetic').style.display = 'none';
@@ -402,9 +424,11 @@
     const result = $('.et-result');
     const note = $('.et-note');
     const query = text.slice(0, MAX_QUERY_CHARS);
-    note.textContent = text.length > MAX_QUERY_CHARS ? `Showing the first ${MAX_QUERY_CHARS} characters.` : '';
+    note.textContent = text.length > MAX_QUERY_CHARS
+      ? t('truncatedNote', `Showing the first ${MAX_QUERY_CHARS} characters.`, [String(MAX_QUERY_CHARS)])
+      : '';
     const key = `${sourceLang}:${lang}:${hash(query)}`;
-    result.innerHTML = '<span class="et-loading">Translating…</span>';
+    result.innerHTML = `<span class="et-loading">${escapeHtml(t('translating', 'Translating…'))}</span>`;
     try {
       const cached = await cacheGet(key);
       if (!requestManager.isCurrent(request)) return;
@@ -462,7 +486,7 @@
     } catch (e) {
       if (!requestManager.isCurrent(request) || !requestManager.isVisible(request)) return;
       const code = e && e.name === 'AbortError' ? 'timeout' : (e && e.code) || 'network';
-      result.innerHTML = `<span class="et-error">${escapeHtml(messageFor({ code }))}</span><button class="et-retry" type="button">Retry</button>`;
+      result.innerHTML = `<span class="et-error">${escapeHtml(messageFor({ code }))}</span><button class="et-retry" type="button">${escapeHtml(t('retry', 'Retry'))}</button>`;
     } finally {
       requestManager.finish(request);
     }
@@ -494,8 +518,10 @@
         const definition = meaning.definitions?.[0]?.definition;
         if (definition) defs.push({pos:meaning.partOfSpeech || 'Meaning', definition});
       }
+      const translatingText = escapeHtml(t('translating', 'Translating…'));
+      const unavailableText = t('definitionUnavailable', 'Definition translation unavailable');
       $('.et-defs').innerHTML = defs.map((d, index) =>
-        `<div class="et-defrow"><span class="et-pos">${escapeHtml(d.pos)}</span><span class="et-definition" data-definition-index="${index}">翻译中…</span></div>`
+        `<div class="et-defrow"><span class="et-pos">${escapeHtml(d.pos)}</span><span class="et-definition" data-definition-index="${index}">${translatingText}</span></div>`
       ).join('');
 
       // Dictionary definitions are English source text. Translate them into
@@ -516,11 +542,11 @@
           if (!target) return;
           target.textContent = translated && translated.ok && translated.text
             ? translated.text
-            : '释义翻译暂不可用';
+            : unavailableText;
         } catch (_) {
           if (!requestManager.isVisible(request)) return;
           const target = card.querySelector('[data-definition-index="' + index + '"]');
-          if (target) target.textContent = '释义翻译暂不可用';
+          if (target) target.textContent = unavailableText;
         }
       }));
     } catch (_) {
@@ -529,10 +555,6 @@
       clearTimeout(timer);
       requestManager.finish(request);
     }
-  }
-
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   }
 
   async function applyLanguagePair(nextSourceLang, nextTargetLang) {
@@ -549,7 +571,7 @@
     if (!selectedText) return;
     currentContext = requestManager.updateLanguagePair(sourceLang, targetLang);
     if (!currentContext) return;
-    $('.et-result').textContent = 'Translating…';
+    $('.et-result').innerHTML = `<span class="et-loading">${escapeHtml(t('translating', 'Translating…'))}</span>`;
     britishAudioUrl = '';
     $('.et-phonetic-text').textContent = '';
     $('.et-phonetic').style.display = 'none';
@@ -574,7 +596,7 @@
     pinned = !pinned;
     popupState = pinned ? 'pinned' : 'open';
     e.currentTarget.style.opacity = pinned ? '1' : '.65';
-    e.currentTarget.title = pinned ? 'Unpin popup' : 'Keep popup open';
+    e.currentTarget.title = pinned ? t('unpinTitle', 'Unpin popup') : t('pinTitle', 'Keep popup open');
     e.currentTarget.setAttribute('aria-pressed', String(pinned));
   });
   function findExactVoice(locale) {

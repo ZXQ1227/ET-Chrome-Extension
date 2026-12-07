@@ -1,0 +1,91 @@
+{
+  "iconTitle": {
+    "message": "Translate selection"
+  },
+  "iconAriaLabel": {
+    "message": "Translate selected text"
+  },
+  "sourceLangLabel": {
+    "message": "Source language"
+  },
+  "targetLangLabel": {
+    "message": "Target language"
+  },
+  "swapAriaLabel": {
+    "message": "Swap source and target languages"
+  },
+  "swapTitle": {
+    "message": "Swap languages"
+  },
+  "pinTitle": {
+    "message": "Keep popup open"
+  },
+  "unpinTitle": {
+    "message": "Unpin popup"
+  },
+  "pinAriaLabel": {
+    "message": "Pin"
+  },
+  "closeLabel": {
+    "message": "Close"
+  },
+  "playBritishAudio": {
+    "message": "Play British pronunciation"
+  },
+  "clickToPlayBritishAudio": {
+    "message": "Click to play British pronunciation"
+  },
+  "translating": {
+    "message": "Translating…"
+  },
+  "truncatedNote": {
+    "message": "Showing the first $COUNT$ characters.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "retry": {
+    "message": "Retry"
+  },
+  "definitionUnavailable": {
+    "message": "Definition translation unavailable"
+  },
+  "errorRate": {
+    "message": "The translation service is rate limiting requests. Try again in a minute."
+  },
+  "errorTimeout": {
+    "message": "Translation timed out. Try again, or select a shorter passage."
+  },
+  "errorShape": {
+    "message": "The translation service returned an unexpected response."
+  },
+  "errorEmpty": {
+    "message": "The translation service returned an empty result."
+  },
+  "errorNetwork": {
+    "message": "Translation failed. Check your connection and try again."
+  },
+  "langEn": {
+    "message": "English"
+  },
+  "langZhCN": {
+    "message": "Chinese"
+  },
+  "langJa": {
+    "message": "Japanese"
+  },
+  "langKo": {
+    "message": "Korean"
+  },
+  "langFr": {
+    "message": "French"
+  },
+  "langDe": {
+    "message": "German"
+  },
+  "langEs": {
+    "message": "Spanish"
+  }
+}

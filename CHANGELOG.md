@@ -5,10 +5,27 @@ All notable changes to ET will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - Phase 2
+## [Unreleased]
 
 ### Added
-- Added Chrome's built-in Translator API (Chrome 138+) as a fallback channel. Google stays the default because its output is clearly better; when the network is rate limited or stalls, the on-device model answers instead, and a 429 starts a one-minute cooldown that keeps requests off the throttled endpoint.
+- Localized extension UI copy via `chrome.i18n` (`_locales/en` and `_locales/zh_CN`) so all card labels, tooltips, and status messages match the browser locale consistently.
+- Added service-worker unit tests covering `pronunciationAudio` URL allowlist, MIME type, size limit, and timeout/network failure paths.
+
+### Changed
+- Updated `CHANGELOG.md` and `CONTRIBUTING.md` to reflect the current modular Manifest V3 architecture and test suite.
+
+## [0.2.0] - 2026-12-06
+
+### Added
+- **Seven-language bidirectional translation**: translate between any two different languages in `{en, zh-CN, ja, ko, fr, de, es}` (42 ordered language pairs), with independent source/target selectors, a one-click swap button, and persisted language-pair preferences in `chrome.storage.local` (defaulting to `en → zh-CN`).
+- **Chrome on-device Translator fallback (`on-device.js`)**: falls back to Chrome 138+'s built-in Translator API (bounded to 1.5s) for supported English-source pairs when the network endpoint is rate limited or stalls, with a 60-second cooldown after a 429 and silent model warm-up.
+- **Strict accent pronunciation resolver (`pronunciation.js`) & audio proxy**: resolves explicit UK/US dictionary audio assets and fetches verified `-uk.mp3` audio through the service worker with URL, MIME, and size validation.
+- **Translated dictionary definitions & inline British pronunciation**: translates English Free Dictionary definitions into the active target language, combines dictionary IPA and translation into a clickable row for British audio, and places an inline British pronunciation button at the end of English source previews.
+
+### Changed
+- Scoped dictionary lookups, IPA, and British pronunciation controls strictly to English-source selections so non-English sources never hit the English dictionary endpoint.
+- Removed the footer pronunciation controls in favor of inline source-paragraph and clickable IPA playback.
+- Promoted `request-manager.js` to track full source/target language pairs while preserving direction-isolated translation cache keys (`<sourceLang>:<targetLang>:<hash>`).
 
 ## [0.1.4] - 2026-12-01
 

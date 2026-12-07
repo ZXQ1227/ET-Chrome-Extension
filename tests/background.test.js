@@ -12,6 +12,9 @@ function loadHandler(fetchImpl) {
     chrome: { runtime: { onMessage: { addListener(fn) { handler = fn; } } } },
     fetch: fetchImpl,
     AbortController,
+    URL,
+    Uint8Array,
+    btoa,
     setTimeout,
     clearTimeout,
     encodeURIComponent,
@@ -21,6 +24,16 @@ function loadHandler(fetchImpl) {
   vm.runInContext(SOURCE, sandbox, { filename: 'background.js' });
   assert.equal(typeof handler, 'function', 'worker must register a message handler');
   return handler;
+}
+
+function audioResponse(bytes, { status = 200, contentType = 'audio/mpeg' } = {}) {
+  const view = Uint8Array.from(bytes);
+  return {
+    status,
+    ok: status >= 200 && status < 300,
+    headers: { get(name) { return name.toLowerCase() === 'content-type' ? contentType : null; } },
+    arrayBuffer: () => Promise.resolve(view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength))
+  };
 }
 
 function response(data, status = 200) {
@@ -188,6 +201,65 @@ test('dictionary maps a network failure to a network code', async () => {
   assert.deepEqual(await send(handler, { kind: 'dictionary', word: 'hello' }), {
     ok: false, code: 'network'
   });
+});
+
+test('pronunciationAudio returns base64 payload for a validated UK dictionary audio URL', async () => {
+  const bytes = [73, 68, 51, 3, 0];
+  let requestedUrl = '';
+  const handler = loadHandler(url => { requestedUrl = url; return Promise.resolve(audioResponse(bytes)); });
+  const url = 'https://api.dictionaryapi.dev/media/pronunciations/en/hello-uk.mp3';
+  assert.deepEqual(await send(handler, { kind: 'pronunciationAudio', url }), {
+    ok: true,
+    mimeType: 'audio/mpeg',
+    audioBase64: Buffer.from(bytes).toString('base64')
+  });
+  assert.equal(requestedUrl, url);
+});
+
+test('pronunciationAudio rejects non-allowlisted or unlabelled URLs before fetching', async () => {
+  let called = false;
+  const handler = loadHandler(() => { called = true; return Promise.resolve(audioResponse([1, 2, 3])); });
+  const invalidUrls = [
+    'http://api.dictionaryapi.dev/media/pronunciations/en/hello-uk.mp3',
+    'https://evil.example/media/pronunciations/en/hello-uk.mp3',
+    'https://api.dictionaryapi.dev/other/hello-uk.mp3',
+    'https://api.dictionaryapi.dev/media/pronunciations/en/hello.mp3',
+    'not-a-url'
+  ];
+  for (const url of invalidUrls) {
+    assert.deepEqual(await send(handler, { kind: 'pronunciationAudio', url }), { ok: false, code: 'shape' }, url);
+  }
+  assert.equal(called, false);
+});
+
+test('pronunciationAudio rejects non-audio content types and empty/oversized payloads', async () => {
+  const url = 'https://api.dictionaryapi.dev/media/pronunciations/en/hello-us.mp3';
+  const htmlHandler = loadHandler(() => Promise.resolve(audioResponse([60, 104, 116, 109, 108], { contentType: 'text/html' })));
+  assert.deepEqual(await send(htmlHandler, { kind: 'pronunciationAudio', url }), { ok: false, code: 'shape' });
+
+  const emptyHandler = loadHandler(() => Promise.resolve(audioResponse([])));
+  assert.deepEqual(await send(emptyHandler, { kind: 'pronunciationAudio', url }), { ok: false, code: 'shape' });
+
+  const oversizedHandler = loadHandler(() => Promise.resolve({
+    status: 200,
+    ok: true,
+    headers: { get: () => 'audio/mpeg' },
+    arrayBuffer: () => Promise.resolve(new ArrayBuffer(2 * 1024 * 1024 + 1))
+  }));
+  assert.deepEqual(await send(oversizedHandler, { kind: 'pronunciationAudio', url }), { ok: false, code: 'shape' });
+});
+
+test('pronunciationAudio maps HTTP errors to network and aborts to timeout', async () => {
+  const url = 'https://api.dictionaryapi.dev/media/pronunciations/en/hello-uk.mp3';
+  const errorHandler = loadHandler(() => Promise.resolve(audioResponse([], { status: 404 })));
+  assert.deepEqual(await send(errorHandler, { kind: 'pronunciationAudio', url }), { ok: false, code: 'network' });
+
+  const timeoutHandler = loadHandler(() => {
+    const error = new Error('aborted');
+    error.name = 'AbortError';
+    return Promise.reject(error);
+  });
+  assert.deepEqual(await send(timeoutHandler, { kind: 'pronunciationAudio', url }), { ok: false, code: 'timeout' });
 });
 
 test('unknown message kinds leave the channel closed without a response', () => {

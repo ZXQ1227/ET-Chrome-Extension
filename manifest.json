@@ -1,5 +1,6 @@
 {
   "manifest_version": 3,
+  "default_locale": "en",
   "name": "ET - English Translator",
   "version": "0.2.0",
   "description": "Select text to translate between seven languages, with English dictionary and pronunciation support.",

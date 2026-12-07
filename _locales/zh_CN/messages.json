@@ -1,0 +1,91 @@
+{
+  "iconTitle": {
+    "message": "翻译选中文本"
+  },
+  "iconAriaLabel": {
+    "message": "翻译选中文本"
+  },
+  "sourceLangLabel": {
+    "message": "源语言"
+  },
+  "targetLangLabel": {
+    "message": "目标语言"
+  },
+  "swapAriaLabel": {
+    "message": "交换源语言与目标语言"
+  },
+  "swapTitle": {
+    "message": "互换语言"
+  },
+  "pinTitle": {
+    "message": "固定弹窗"
+  },
+  "unpinTitle": {
+    "message": "取消固定"
+  },
+  "pinAriaLabel": {
+    "message": "固定"
+  },
+  "closeLabel": {
+    "message": "关闭"
+  },
+  "playBritishAudio": {
+    "message": "播放英式发音"
+  },
+  "clickToPlayBritishAudio": {
+    "message": "点击播放英式发音"
+  },
+  "translating": {
+    "message": "翻译中…"
+  },
+  "truncatedNote": {
+    "message": "仅翻译前 $COUNT$ 个字符。",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "retry": {
+    "message": "重试"
+  },
+  "definitionUnavailable": {
+    "message": "释义翻译暂不可用"
+  },
+  "errorRate": {
+    "message": "翻译服务请求过于频繁，请一分钟后重试。"
+  },
+  "errorTimeout": {
+    "message": "翻译超时，请重试或选择更短的文本。"
+  },
+  "errorShape": {
+    "message": "翻译服务返回了异常格式的数据。"
+  },
+  "errorEmpty": {
+    "message": "翻译服务未返回有效译文。"
+  },
+  "errorNetwork": {
+    "message": "翻译失败，请检查网络连接后重试。"
+  },
+  "langEn": {
+    "message": "英语"
+  },
+  "langZhCN": {
+    "message": "中文"
+  },
+  "langJa": {
+    "message": "日语"
+  },
+  "langKo": {
+    "message": "韩语"
+  },
+  "langFr": {
+    "message": "法语"
+  },
+  "langDe": {
+    "message": "德语"
+  },
+  "langEs": {
+    "message": "西班牙语"
+  }
+}
